@@ -25,9 +25,9 @@ describe('Keycloak role origins', () => {
         ],
       },
       new Map([['uuid', 'cacic-voto']]),
-      async <T>(path: string) => {
+      <T>(path: string) => {
         requests.push(path);
-        return data[path] as T;
+        return Promise.resolve(data[path] as T);
       },
     );
     expect(origins).toEqual({

@@ -119,7 +119,9 @@ const createContext = () => {
 
   const keycloakService: KeycloakMock = {
     getUserGroupMemberships: jest.fn().mockResolvedValue([]),
-    getRoleOrigins: jest.fn().mockResolvedValue({}),
+    getRoleOrigins: jest
+      .fn<ReturnType<KeycloakService['getRoleOrigins']>, Parameters<KeycloakService['getRoleOrigins']>>()
+      .mockResolvedValue({}),
     getUserRoles: jest.fn<ReturnType<KeycloakService['getUserRoles']>, Parameters<KeycloakService['getUserRoles']>>(),
     getUserClientRoles: jest.fn<
       ReturnType<KeycloakService['getUserClientRoles']>,

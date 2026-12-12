@@ -8,7 +8,7 @@ describe('ApplicationVisibilityService', () => {
   const upsert = jest.fn();
   const findUnique = jest.fn();
   const service = new ApplicationVisibilityService(
-    { getUserApplications: async () => clients } as unknown as KeycloakService,
+    { getUserApplications: () => Promise.resolve(clients) } as unknown as KeycloakService,
     { applicationVisibility: { findUnique, upsert } } as unknown as PrismaService,
   );
 

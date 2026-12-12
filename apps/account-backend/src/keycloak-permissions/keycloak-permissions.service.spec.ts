@@ -297,7 +297,9 @@ const createContext = () => {
   prisma.studentEntityMembership.findFirst.mockResolvedValue(null);
 
   const keycloakService: KeycloakMock = {
-    getRoleOrigins: jest.fn().mockResolvedValue({}),
+    getRoleOrigins: jest
+      .fn<ReturnType<KeycloakService['getRoleOrigins']>, Parameters<KeycloakService['getRoleOrigins']>>()
+      .mockResolvedValue({}),
     getUserClientRoles: jest
       .fn<ReturnType<KeycloakService['getUserClientRoles']>, Parameters<KeycloakService['getUserClientRoles']>>()
       .mockResolvedValue([]),
@@ -567,12 +569,12 @@ describe('KeycloakPermissionsService', () => {
       { id: cacicGroupId, name: 'Renamed group' },
       { id: 'unmanaged-group', name: 'CACiC' },
     ]);
-    await expect(service.getUserLiveAccess('user-1')).resolves.toEqual({
-      permissions: ['cacic-event-manager:events#publish'],
-      origins: { 'cacic-event-manager:events#publish': [] },
-      labels: { 'cacic-event-manager:events#publish': expect.any(String) },
-      groupKeys: [PermissionGroupKey.Cacic],
-    });
+    const liveAccess = await service.getUserLiveAccess('user-1');
+    expect(liveAccess.permissions).toEqual(['cacic-event-manager:events#publish']);
+    expect(liveAccess.origins).toEqual({ 'cacic-event-manager:events#publish': [] });
+    expect(liveAccess.groupKeys).toEqual([PermissionGroupKey.Cacic]);
+    expect(liveAccess.labels).toHaveProperty('cacic-event-manager:events#publish');
+    expect(typeof liveAccess.labels['cacic-event-manager:events#publish']).toBe('string');
     expect(prisma.studentEntityMembership.findMany).not.toHaveBeenCalled();
     keycloakService.getUserClientRoles.mockResolvedValue([]);
     keycloakService.getUserGroupMemberships.mockResolvedValue([]);
