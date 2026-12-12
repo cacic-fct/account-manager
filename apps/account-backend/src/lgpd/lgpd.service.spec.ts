@@ -14,6 +14,8 @@ import { LgpdService } from './lgpd.service';
 const createdAt = new Date(Date.now() - 60 * 60 * 1000);
 
 const createLgpdRequest = (overrides: Partial<LgpdRequest> = {}): LgpdRequest => ({
+  initiatedByAdmin: false,
+  incomplete: false,
   id: 'lgpd-request-1',
   userId: 'user-1',
   email: 'user@example.com',
@@ -126,6 +128,7 @@ const createContext = () => {
     deleteUserData: jest.fn().mockResolvedValue(undefined),
   };
   const keycloakService = {
+    findUserByEmail: jest.fn().mockResolvedValue({ id: request.userId, email: request.email }),
     getUserAttributes: jest.fn().mockResolvedValue({ email: ['user@example.com'] }),
     getUserGroups: jest.fn().mockResolvedValue([]),
     getUserBasicInfo: jest.fn().mockResolvedValue({ id: 'user-1', email: 'user@example.com', attributes: {} }),
@@ -247,6 +250,61 @@ describe('LgpdService durability', () => {
     expect(context.s3Service.uploadFile).toHaveBeenCalledTimes(1);
   });
 
+  it('queues an admin export for the resolved account without using the personal cooldown', async () => {
+    const { service, prisma, request, lgpdQueue } = createContext();
+    prisma.lgpdRequest.create.mockResolvedValue({ ...request, initiatedByAdmin: true });
+    await service.createAdminRequest(request.email);
+    expect(prisma.lgpdRequest.findFirst).not.toHaveBeenCalled();
+    expect(prisma.lgpdRequest.create).toHaveBeenCalledWith({
+      data: { userId: request.userId, email: request.email, initiatedByAdmin: true, status: 'pending' },
+    });
+    expect(lgpdQueue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('limits admin downloads to completed admin requests and leaves personal delivery untouched', async () => {
+    const { service, prisma, request } = createContext();
+    await expect(service.downloadAdminFile(request.id)).rejects.toThrow();
+    expect(prisma.lgpdRequest.findFirst).toHaveBeenCalledWith({
+      where: { id: request.id, status: 'completed', initiatedByAdmin: true },
+    });
+    const completed = { ...request, initiatedByAdmin: true, incomplete: true, status: 'completed', s3Key: 'lgpd/x' };
+    prisma.lgpdRequest.findFirst.mockResolvedValue(completed);
+    await service.downloadAdminFile(request.id);
+    expect(prisma.lgpdRequest.updateMany).not.toHaveBeenCalled();
+    await service.downloadFile(request.id, request.userId);
+    prisma.lgpdRequest.findMany.mockResolvedValue([completed]);
+    expect(await service.getUserRequests(request.userId)).toMatchObject([{ initiatedByAdmin: true, incomplete: true }]);
+  });
+
+  it.each([true, false])('handles external timeouts for initiatedByAdmin=%s', async (initiatedByAdmin) => {
+    process.env.LGPD_GRPC_BACKENDS = JSON.stringify([{ name: 'private', target: 'private:443' }]);
+    const { service, request, prisma, s3Service, eventManagerGrpc } = createContext();
+    request.initiatedByAdmin = initiatedByAdmin;
+    eventManagerGrpc.collectLgpdData.mockRejectedValue(new Error('private timeout'));
+    const files: string[] = [];
+    s3Service.uploadFile.mockImplementation(async (key: string, factory: () => Readable) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of factory()) chunks.push(chunk as Buffer);
+      const buffer = Buffer.concat(chunks);
+      const zip = await JSZip.loadAsync(buffer);
+      files.push(...Object.keys(zip.files));
+      return { key, size: buffer.length };
+    });
+
+    await service.processRequest(request.id);
+
+    const lastCall: unknown = prisma.lgpdRequest.updateMany.mock.lastCall;
+    const finalUpdate: unknown = Array.isArray(lastCall) ? lastCall[0] : undefined;
+    if (initiatedByAdmin) {
+      expect(finalUpdate).toMatchObject({ data: { status: 'completed', incomplete: true } });
+      expect(files).toContain('cacic-sso/perfil_usuario.json');
+      expect(files).not.toContain('private.json');
+    } else {
+      expect(finalUpdate).toMatchObject({ data: { status: 'failed' } });
+      expect(s3Service.uploadFile).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not complete an export when a mandatory source fails', async () => {
     const context = createContext();
     context.keycloakService.getUserAttributes.mockRejectedValue(new Error('Keycloak unavailable'));
@@ -263,7 +321,7 @@ describe('LgpdService durability', () => {
     );
   });
 
-  it('keeps optional Discord collection failures disclosed while completing the archive', async () => {
+  it('marks optional Discord collection failures as incomplete while completing the archive', async () => {
     const context = createContext();
     context.discordLinkService.getAllDiscordLinksForUser.mockRejectedValue(new Error('Discord unavailable'));
 
@@ -272,7 +330,7 @@ describe('LgpdService durability', () => {
     expect(context.s3Service.uploadFile).toHaveBeenCalledTimes(1);
     expect(context.prisma.lgpdRequest.updateMany).toHaveBeenLastCalledWith(
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      expect.objectContaining({ data: expect.objectContaining({ status: 'completed' }) }),
+      expect.objectContaining({ data: expect.objectContaining({ status: 'completed', incomplete: true }) }),
     );
   });
 

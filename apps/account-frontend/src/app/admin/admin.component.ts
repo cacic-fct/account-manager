@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, of } from 'rxjs';
+import { LgpdApiService } from '../shared/services/api/lgpd-api.service';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -16,10 +19,27 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminComponent {
-  protected readonly groups: readonly SettingsNavigationGroup[] = [
+  private readonly access = toSignal(
+    inject(LgpdApiService)
+      .getExportAccess()
+      .pipe(
+        catchError((error: unknown) => {
+          console.error('LGPD permissions', error);
+          return of(null);
+        }),
+      ),
+  );
+
+  protected readonly groups = computed<readonly SettingsNavigationGroup[]>(() => [
     {
       title: 'Acessos e validações',
       items: [
+        {
+          title: 'Aplicativos visíveis',
+          description: 'Escolha quais aplicativos aparecem para os usuários',
+          icon: 'apps',
+          route: '/admin/applications',
+        },
         {
           title: 'Permissões',
           description: 'Acessos, grupos e funções',
@@ -60,6 +80,16 @@ export class AdminComponent {
           icon: 'merge_type',
           route: '/admin/account-merges',
         },
+        ...(this.access()?.canRead
+          ? [
+              {
+                title: 'Cópias de dados (LGPD)',
+                description: 'Acompanhe solicitações da administração',
+                icon: 'folder_zip',
+                route: '/admin/lgpd',
+              },
+            ]
+          : []),
         {
           title: 'Exclusão de contas',
           description: 'Gerencie solicitações de exclusão',
@@ -68,5 +98,5 @@ export class AdminComponent {
         },
       ],
     },
-  ];
+  ]);
 }

@@ -2,10 +2,8 @@ import {
   KeycloakPermissionDefinition,
   KeycloakPermissionGrant,
   PermissionGroupDefinition,
-  PermissionGroupMembership,
   PermissionGroupRoleGrant,
 } from '@cacic/shared-types';
-import { formatLocalizedDate } from '../../shared/utils/date-fns';
 
 export type PermissionClientGroup = {
   clientId: string;
@@ -72,20 +70,4 @@ export function getStatusLabel(status: string): string {
   };
 
   return labels[status] ?? status;
-}
-
-export function formatValidity(item: { validFrom?: string | null; validUntil?: string | null }): string {
-  const start = item.validFrom ? formatDate(item.validFrom) : 'agora';
-  const end = item.validUntil ? formatDate(item.validUntil) : 'sem fim';
-  return `${start} até ${end}`;
-}
-
-export function formatMembership(membership: PermissionGroupMembership): string {
-  const start = formatDate(membership.validFrom);
-  const end = membership.validUntil ? formatDate(membership.validUntil) : 'sem fim definido';
-  return `${start} até ${end}`;
-}
-
-function formatDate(value: string): string {
-  return formatLocalizedDate(value, 'Pp');
 }

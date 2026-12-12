@@ -1,0 +1,42 @@
+@use '../shared/components/settings-navigation/navigation-page';
+
+.navigation-page {
+  max-width: 48rem;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font: var(--mat-sys-title-large);
+  margin: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+mat-form-field {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+form button {
+  margin-bottom: 20px;
+}
+[role='status'] {
+  margin-bottom: 24px;
+}
+[role='alert'] {
+  color: var(--mat-sys-error);
+}
+ul {
+  list-style: none;
+  padding: 0;
+}
+li {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  padding-block: 16px;
+}
+li p {
+  margin: 4px 0;
+  color: var(--mat-sys-on-surface-variant);
+}

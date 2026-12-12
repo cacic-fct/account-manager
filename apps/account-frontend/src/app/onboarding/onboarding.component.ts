@@ -107,8 +107,7 @@ export class OnboardingComponent implements OnInit {
 
     // Check if user is already onboarded before loading form
     if (this.authService.isOnboarded()) {
-      this.logger.debug('User already onboarded, redirecting to applications');
-      this.router.navigateByUrl('/applications');
+      void this.finishOnboarding();
       return;
     }
 
@@ -125,8 +124,7 @@ export class OnboardingComponent implements OnInit {
 
           // Double-check onboarding status after getting fresh data
           if (currentUser.isOnboarded) {
-            this.logger.debug('User is already onboarded according to backend data, redirecting to applications');
-            this.router.navigateByUrl('/applications');
+            void this.finishOnboarding();
             return;
           }
 
@@ -171,27 +169,21 @@ export class OnboardingComponent implements OnInit {
       panelClass: ['success-snackbar'],
     });
 
-    let redirectUrl: string | null = null;
+    await this.finishOnboarding();
+  }
+
+  private async finishOnboarding(): Promise<void> {
     try {
-      const redirectResponse = await firstValueFrom(this.apiService.consumePostOnboardingRedirect());
-      redirectUrl = redirectResponse.redirectUrl;
-    } catch (consumeRedirectError) {
-      this.logger.warn(
-        'Unable to consume post-onboarding redirect, falling back to applications',
-        consumeRedirectError,
-      );
+      const { redirectUrl } = await firstValueFrom(this.apiService.consumePostOnboardingRedirect());
+      if (redirectUrl) {
+        window.location.replace(redirectUrl);
+        return;
+      }
+    } catch (error) {
+      this.logger.warn('Unable to consume post-onboarding redirect, falling back to applications', error);
     }
 
-    if (redirectUrl) {
-      this.logger.debug('Redirecting user after successful onboarding', {
-        target: redirectUrl,
-      });
-      window.location.href = redirectUrl;
-      return;
-    }
-
-    this.logger.debug('Redirecting to applications after successful onboarding');
-    this.router.navigateByUrl('/applications');
+    await this.router.navigateByUrl('/applications', { replaceUrl: true });
   }
 
   onProfileSaveError(error: unknown): void {

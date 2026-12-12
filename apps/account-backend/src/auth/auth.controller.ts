@@ -44,6 +44,7 @@ import { clearCacicTrackingCookies } from '../privacy/tracking-cookie.utils';
 import { createPkceChallenge } from './pkce.utils';
 import { TotpService } from '../totp/totp.service';
 import { redirectAfterSessionSave, saveSession } from './session-redirect.utils';
+import { ApplicationVisibilityService } from './services/application-visibility.service';
 import { RedisService } from '../redis/redis.service';
 
 const DATABASE_BACKED_ADMIN_MARKER = 'db-backed-admin' as const;
@@ -67,6 +68,7 @@ export interface AuthSession {
   oauthCodeVerifier?: string;
   oauthAuthenticationStartedAt?: number;
   redirectTo?: string;
+  postOnboardingRedirect?: string;
   silentLogin?: boolean;
   accountLinkingState?: string;
   accountLinkingUserId?: string;
@@ -94,6 +96,7 @@ export class AuthController {
     private readonly accountPermissionService: AccountPermissionService,
     private readonly totpService: TotpService,
     private readonly redisService: RedisService,
+    private readonly visibility: ApplicationVisibilityService,
   ) {
     this.appConfig = createAppConfig(this.configService);
   }
@@ -347,14 +350,20 @@ export class AuthController {
     return configured !== undefined && ['1', 'true', 'yes', 'on'].includes(configured.trim().toLowerCase());
   }
 
-  private resolvePostLoginRedirectUrl(isOnboarded: boolean, requestedReturnUrl?: string): string {
+  private preparePostLoginRedirect(
+    { session, user }: { session: AuthSession; user: SessionUser },
+    requestedReturnUrl?: string,
+  ): string {
     const returnUrl = this.resolveSafeReturnUrl(requestedReturnUrl);
-
-    if (isOnboarded && returnUrl) {
-      return returnUrl;
+    if (user.isOnboarded) {
+      return returnUrl ?? this.resolveFrontendPath('/applications');
     }
 
-    return this.resolveFrontendPath(isOnboarded ? '/applications' : '/onboarding');
+    // Only the validated destination crosses the login session rotation.
+    if (returnUrl) {
+      session.postOnboardingRedirect = returnUrl;
+    }
+    return this.resolveFrontendPath('/onboarding');
   }
 
   private regenerateSession(request: AuthRequest): Promise<AuthSession> {
@@ -650,11 +659,7 @@ export class AuthController {
       const keycloakUser = await this.keycloakService.getUserInfo(tokens.access_token, tokens.id_token);
       const authenticated = await this.createSessionFromKeycloakUser(request, tokens, keycloakUser, 'Password login');
 
-      const redirectUrl = this.resolvePostLoginRedirectUrl(authenticated.user.isOnboarded, body.returnTo);
-
-      if (authenticated.user.isOnboarded) {
-        delete authenticated.session.redirectTo;
-      }
+      const redirectUrl = this.preparePostLoginRedirect(authenticated, body.returnTo);
 
       await saveSession(authenticated.session);
 
@@ -801,10 +806,7 @@ export class AuthController {
       if (totpRotationUserId) {
         authenticated.session.totpRotationAuthenticatedAt = Date.now();
       }
-      const redirectUrl = this.resolvePostLoginRedirectUrl(
-        authenticated.user.isOnboarded,
-        requestedReturnUrl ?? undefined,
-      );
+      const redirectUrl = this.preparePostLoginRedirect(authenticated, requestedReturnUrl ?? undefined);
 
       stage = 'save-session';
       await redirectAfterSessionSave(authenticated.session, res, redirectUrl);
@@ -967,16 +969,12 @@ export class AuthController {
       return { redirectUrl: null };
     }
 
-    if (session.redirectTo && !this.resolveSafeReturnUrl(session.redirectTo)) {
-      this.logger.warn('Post-onboarding redirect URL failed validation', {
-        userId: session.user?.keycloakId,
-        attemptedUrl: session.redirectTo,
-        allowedOrigins: this.appConfig.allowedRedirectUrls,
-      });
+    const pending = session.postOnboardingRedirect;
+    delete session.postOnboardingRedirect;
+    const redirectUrl = this.resolveSafeReturnUrl(pending);
+    if (pending && !redirectUrl) {
+      this.logger.warn('Post-onboarding redirect URL failed validation', { userId: session.user.keycloakId });
     }
-
-    const redirectUrl = this.resolveSafeReturnUrl(session.redirectTo);
-    delete session.redirectTo;
 
     return { redirectUrl };
   }
@@ -1218,9 +1216,8 @@ export class AuthController {
   @Get('applications')
   async getUserApplications(@Session() session: AuthSession) {
     try {
-      const keycloakApps = await this.keycloakService.getUserApplications(
-        session.user!.keycloakId, // Safe to use ! because AuthGuard ensures user exists
-      );
+      const entries = await this.visibility.list(session.user!.keycloakId);
+      const keycloakApps = entries.filter((entry) => entry.visible).map((entry) => entry.client);
 
       // Convert Keycloak applications to user-friendly format
       const applications = keycloakApps.map((app) => ({

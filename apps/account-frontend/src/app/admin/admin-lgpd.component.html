@@ -1,0 +1,68 @@
+<app-account-navbar>
+  <a mat-button routerLink="/admin">Administração</a>
+</app-account-navbar>
+<main class="navigation-page">
+  <header class="page-heading">
+    <h1>Cópias de dados (LGPD)</h1>
+    <p>O titular pode baixar a cópia nas configurações de privacidade por sete dias após a conclusão.</p>
+  </header>
+  @if (access()?.canCreate) {
+    <form [formGroup]="form" (ngSubmit)="create()">
+      <h2>Nova solicitação</h2>
+      <p>Se algum serviço não responder, o titular receberá uma cópia incompleta.</p>
+      <div class="row">
+        <mat-form-field appearance="outline">
+          <mat-label>E-mail do titular</mat-label>
+          <input matInput type="email" autocomplete="off" formControlName="email" [readonly]="busy()" required />
+          <mat-error>Informe um e-mail válido.</mat-error>
+        </mat-form-field>
+        <button matButton="filled" type="submit" [disabled]="busy() || email.invalid">Solicitar cópia</button>
+      </div>
+    </form>
+  }
+  <div role="status">{{ notice() }}</div>
+  @if (access()?.canRead) {
+    <div class="row">
+      <h2>Solicitações da administração</h2>
+      <button mat-button (click)="refresh()" [disabled]="busy()"><mat-icon>refresh</mat-icon>Atualizar</button>
+    </div>
+  } @else if (access()) {
+    <p>Você não tem permissão para consultar estas solicitações.</p>
+  }
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Aguarde" />
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    @if (!access()) {
+      <button mat-button (click)="loadAccess()">Tentar novamente</button>
+    }
+  }
+  @if (access()?.canRead) {
+    <ul>
+      @for (request of requests(); track request.id) {
+        <li class="row">
+          <div>
+            <strong>{{ request.email }}</strong>
+            <p>{{ request.createdAt | dateFns: 'Pp' }}; {{ expired(request) ? 'Expirada' : labels[request.status] }}</p>
+            @if (request.incomplete) {
+              <strong>Cópia incompleta</strong>
+            }
+          </div>
+          @if (access()?.canDownload && request.status === 'completed' && !expired(request)) {
+            <a
+              mat-button
+              [href]="api.adminDownloadUrl(request.id)"
+              [attr.aria-label]="'Baixar cópia de ' + request.email">
+              <mat-icon>download</mat-icon>Baixar ZIP
+            </a>
+          }
+        </li>
+      } @empty {
+        @if (!busy() && !error()) {
+          <li>Nenhuma solicitação registrada.</li>
+        }
+      }
+    </ul>
+  }
+</main>

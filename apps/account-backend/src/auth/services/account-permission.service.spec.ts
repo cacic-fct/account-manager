@@ -2,6 +2,7 @@ import {
   ACCOUNT_MANAGER_ADMIN_PERMISSIONS,
   AccountManagerPermission,
   PermissionGroupKey,
+  PERMISSION_GROUP_CATALOG,
   buildKeycloakPermissionId,
 } from '@cacic/shared-types';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -18,11 +19,11 @@ type MembershipMock = {
 type PrismaMock = {
   keycloakPermissionGrant: {
     findFirst: jest.Mock<Promise<{ id: string } | null>, [unknown]>;
-    findMany: jest.Mock<Promise<{ permission: string }[]>, [unknown]>;
+    findMany: jest.Mock<Promise<{ permission: string; deletedAt?: Date; keycloakGroupId?: string }[]>, [unknown]>;
   };
   keycloakGroupPermissionGrant: {
     findFirst: jest.Mock<Promise<{ id: string } | null>, [unknown]>;
-    findMany: jest.Mock<Promise<{ permission: string }[]>, [unknown]>;
+    findMany: jest.Mock<Promise<{ permission: string; deletedAt?: Date; keycloakGroupId?: string }[]>, [unknown]>;
   };
   studentEntityMembership: {
     findMany: jest.Mock<Promise<MembershipMock[]>, [unknown]>;
@@ -30,6 +31,11 @@ type PrismaMock = {
 };
 
 type KeycloakMock = {
+  getUserGroupMemberships: jest.Mock;
+  getRoleOrigins: jest.Mock<
+    ReturnType<KeycloakService['getRoleOrigins']>,
+    Parameters<KeycloakService['getRoleOrigins']>
+  >;
   getUserRoles: jest.Mock<ReturnType<KeycloakService['getUserRoles']>, Parameters<KeycloakService['getUserRoles']>>;
   getUserClientRoles: jest.Mock<
     ReturnType<KeycloakService['getUserClientRoles']>,
@@ -92,11 +98,15 @@ const createContext = () => {
   const prisma: PrismaMock = {
     keycloakPermissionGrant: {
       findFirst: jest.fn<Promise<{ id: string } | null>, [unknown]>(),
-      findMany: jest.fn<Promise<{ permission: string }[]>, [unknown]>().mockResolvedValue([]),
+      findMany: jest
+        .fn<Promise<{ permission: string; deletedAt?: Date; keycloakGroupId?: string }[]>, [unknown]>()
+        .mockResolvedValue([]),
     },
     keycloakGroupPermissionGrant: {
       findFirst: jest.fn<Promise<{ id: string } | null>, [unknown]>(),
-      findMany: jest.fn<Promise<{ permission: string }[]>, [unknown]>().mockResolvedValue([]),
+      findMany: jest
+        .fn<Promise<{ permission: string; deletedAt?: Date; keycloakGroupId?: string }[]>, [unknown]>()
+        .mockResolvedValue([]),
     },
     studentEntityMembership: {
       findMany: jest.fn<Promise<MembershipMock[]>, [unknown]>(),
@@ -108,6 +118,8 @@ const createContext = () => {
   prisma.studentEntityMembership.findMany.mockResolvedValue([]);
 
   const keycloakService: KeycloakMock = {
+    getUserGroupMemberships: jest.fn().mockResolvedValue([]),
+    getRoleOrigins: jest.fn().mockResolvedValue({}),
     getUserRoles: jest.fn<ReturnType<KeycloakService['getUserRoles']>, Parameters<KeycloakService['getUserRoles']>>(),
     getUserClientRoles: jest.fn<
       ReturnType<KeycloakService['getUserClientRoles']>,
@@ -199,7 +211,9 @@ describe('AccountPermissionService', () => {
 
   it('resolves active permission through a group grant', async () => {
     const { prisma, service } = createContext();
-    prisma.studentEntityMembership.findMany.mockResolvedValue([{ entity: PermissionGroupKey.Cacic }]);
+    prisma.studentEntityMembership.findMany.mockResolvedValue([
+      { entity: PermissionGroupKey.Cacic, mandateStart: new Date(0) },
+    ]);
     prisma.keycloakGroupPermissionGrant.findFirst.mockResolvedValue({
       id: 'group-grant-1',
     });
@@ -224,7 +238,7 @@ describe('AccountPermissionService', () => {
     const { prisma, service } = createContext();
     prisma.studentEntityMembership.findMany.mockResolvedValue([
       { entity: 'LEGACY_GROUP' },
-      { entity: PermissionGroupKey.Cacic },
+      { entity: PermissionGroupKey.Cacic, mandateStart: new Date(0) },
     ]);
     prisma.keycloakGroupPermissionGrant.findFirst.mockResolvedValue({
       id: 'group-grant-1',
@@ -256,7 +270,9 @@ describe('AccountPermissionService', () => {
 
   it('resolves active permission through effective inherited Keycloak roles', async () => {
     const { keycloakService, prisma, service } = createContext();
-    prisma.studentEntityMembership.findMany.mockResolvedValue([{ entity: PermissionGroupKey.Cacic }]);
+    prisma.studentEntityMembership.findMany.mockResolvedValue([
+      { entity: PermissionGroupKey.Cacic, mandateStart: new Date(0) },
+    ]);
     keycloakService.getUserClientRoles.mockResolvedValue(['student-verification#review']);
     keycloakService.getGroupClientRoles.mockImplementation((_groupId, clientId) =>
       Promise.resolve(clientId === 'cacic-account-manager' ? ['student-verification#review'] : []),
@@ -273,7 +289,7 @@ describe('AccountPermissionService', () => {
     const { keycloakService, prisma, service } = createContext();
     prisma.studentEntityMembership.findMany.mockResolvedValue([
       { entity: 'LEGACY_GROUP' },
-      { entity: PermissionGroupKey.Cacic },
+      { entity: PermissionGroupKey.Cacic, mandateStart: new Date(0) },
     ]);
     keycloakService.getUserClientRoles.mockResolvedValue(['student-verification#review']);
     keycloakService.getGroupClientRoles.mockImplementation((_groupId, clientId) =>
@@ -289,7 +305,9 @@ describe('AccountPermissionService', () => {
 
   it('treats failed Keycloak group permission probes as misses', async () => {
     const { keycloakService, prisma, service } = createContext();
-    prisma.studentEntityMembership.findMany.mockResolvedValue([{ entity: PermissionGroupKey.Cacic }]);
+    prisma.studentEntityMembership.findMany.mockResolvedValue([
+      { entity: PermissionGroupKey.Cacic, mandateStart: new Date(0) },
+    ]);
     keycloakService.getGroupClientRoles.mockRejectedValue(new Error('Keycloak down'));
 
     await expect(
@@ -604,8 +622,13 @@ describe('AccountPermissionService', () => {
   it('does not let stale Keycloak roles bypass an inactive locally managed direct grant', async () => {
     const { keycloakService, prisma, service } = createContext();
     keycloakService.getUserClientRoles.mockResolvedValue(['permission-grant#assign']);
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [AccountManagerPermission.PermissionGrantAssign]: [
+        { rootPermission: AccountManagerPermission.PermissionGrantAssign },
+      ],
+    });
     prisma.keycloakPermissionGrant.findMany.mockResolvedValue([
-      { permission: AccountManagerPermission.PermissionGrantAssign },
+      { permission: AccountManagerPermission.PermissionGrantAssign, deletedAt: new Date() },
     ]);
     await expect(service.canAssignPermission('actor-1', AccountManagerPermission.PermissionGrantAssign)).resolves.toBe(
       false,
@@ -615,7 +638,10 @@ describe('AccountPermissionService', () => {
   it('does not let stale inherited Keycloak roles bypass an expired local membership', async () => {
     const { keycloakService, prisma, service } = createContext();
     keycloakService.getUserClientRoles.mockResolvedValue(['permission-grant#read']);
-    keycloakService.getGroupClientRoles.mockResolvedValue(['permission-grant#read']);
+    const id = PERMISSION_GROUP_CATALOG.find((group) => group.key === PermissionGroupKey.Cacic)?.keycloakGroupId;
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [AccountManagerPermission.PermissionGrantRead]: [{ membershipId: id, groupId: 'parent' }],
+    });
     prisma.studentEntityMembership.findMany.mockImplementation((args: unknown) => {
       const query = args as { where: { deletedAt?: null } };
       if (query.where.deletedAt === null) {
@@ -634,12 +660,55 @@ describe('AccountPermissionService', () => {
     ).resolves.toBe(false);
   });
 
+  it('keeps a parent role inherited through another membership after one path expires', async () => {
+    const { keycloakService, prisma, service } = createContext();
+    const permission = AccountManagerPermission.PermissionGrantRead;
+    const expired = PERMISSION_GROUP_CATALOG.find((group) => group.key === PermissionGroupKey.Cacic);
+    const sibling = PERMISSION_GROUP_CATALOG.find((group) => group.key === PermissionGroupKey.Ejcomp);
+    if (!expired || !sibling) throw new Error('Missing group fixtures');
+    const groupId = expired.keycloakGroupIdPath.split('/')[0];
+    prisma.studentEntityMembership.findMany.mockResolvedValue([
+      { entity: expired.key, mandateStart: new Date(0), mandateEnd: new Date(1) },
+      { entity: sibling.key, mandateStart: new Date(0) },
+    ]);
+    keycloakService.getUserClientRoles.mockResolvedValue(['permission-grant#read']);
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [permission]: [
+        { membershipId: expired.keycloakGroupId, groupId, rootPermission: permission },
+        { membershipId: sibling.keycloakGroupId, groupId, rootPermission: permission },
+      ],
+    });
+    await expect(service.hasAnyActivePermission('actor-1', [permission])).resolves.toBe(true);
+  });
+
+  it('retains unrelated live roles and independent group access after direct revocation', async () => {
+    const { keycloakService, prisma, service } = createContext();
+    const read = AccountManagerPermission.PermissionGrantRead;
+    const assign = AccountManagerPermission.PermissionGrantAssign;
+    prisma.keycloakPermissionGrant.findMany.mockResolvedValue([{ permission: read, deletedAt: new Date() }]);
+    keycloakService.getUserClientRoles.mockResolvedValue(['permission-grant#read', 'permission-grant#assign']);
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [read]: [{ rootPermission: read, groupId: 'independent' }],
+      [assign]: [{ rootPermission: assign }],
+    });
+    await expect(service.hasAllActivePermissions('actor-1', [read, assign])).resolves.toBe(true);
+    keycloakService.getRoleOrigins.mockRejectedValue(new Error('Unavailable'));
+    await expect(service.hasAnyActivePermission('actor-1', [read])).resolves.toBe(false);
+  });
+
   it('does not let stale Keycloak roles bypass an inactive group grant', async () => {
     const { keycloakService, prisma, service } = createContext();
     keycloakService.getUserClientRoles.mockResolvedValue(['permission-grant#read']);
-    prisma.studentEntityMembership.findMany.mockResolvedValue([{ entity: PermissionGroupKey.Cacic }]);
+    prisma.studentEntityMembership.findMany.mockResolvedValue([
+      { entity: PermissionGroupKey.Cacic, mandateStart: new Date(0) },
+    ]);
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [AccountManagerPermission.PermissionGrantRead]: [
+        { groupId: 'group', rootPermission: AccountManagerPermission.PermissionGrantRead },
+      ],
+    });
     prisma.keycloakGroupPermissionGrant.findMany.mockResolvedValue([
-      { permission: AccountManagerPermission.PermissionGrantRead },
+      { permission: AccountManagerPermission.PermissionGrantRead, keycloakGroupId: 'group', deletedAt: new Date() },
     ]);
     await expect(
       service.hasAnyActivePermission('actor-1', [AccountManagerPermission.PermissionGrantRead]),
@@ -648,11 +717,16 @@ describe('AccountPermissionService', () => {
   it('does not authorize a child role through a stale locally expired composite', async () => {
     const { keycloakService, prisma, service } = createContext();
     keycloakService.getUserClientRoles.mockResolvedValue(['old-composite', 'permission-grant#read']);
-    prisma.keycloakPermissionGrant.findMany.mockResolvedValue([{ permission: 'cacic-account-manager:old-composite' }]);
+    const rootPermission = 'cacic-account-manager:old-composite';
+    const permission = AccountManagerPermission.PermissionGrantRead;
+    prisma.keycloakPermissionGrant.findMany.mockResolvedValue([{ permission: rootPermission, deletedAt: new Date() }]);
+    keycloakService.getRoleOrigins.mockResolvedValue({ [permission]: [{ rootPermission }] });
     await expect(
       service.hasAnyActivePermission('actor-1', [AccountManagerPermission.PermissionGrantRead]),
     ).resolves.toBe(false);
-    keycloakService.getUserClientRoles.mockResolvedValue(['permission-grant#read']);
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [permission]: [{ rootPermission }, { groupId: 'other', rootPermission: permission }],
+    });
     await expect(
       service.hasAnyActivePermission('actor-1', [AccountManagerPermission.PermissionGrantRead]),
     ).resolves.toBe(true);

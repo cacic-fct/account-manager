@@ -111,7 +111,7 @@ const getRequestsForScenario = (): LgpdRequest[] => {
     completed: [completed],
     expired: [expired],
     failed: [failed],
-    mixed: [processing, completed, expired, failed],
+    mixed: [processing, { ...completed, initiatedByAdmin: true, incomplete: true }, expired, failed],
     cooldown: [cooldown],
   };
 

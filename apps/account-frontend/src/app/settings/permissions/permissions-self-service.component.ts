@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { AccountNavbarComponent } from '../../shared/components/account-navbar/account-navbar.component';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import {
   KEYCLOAK_PERMISSION_CLIENTS,
@@ -8,31 +10,28 @@ import {
   type PermissionSelfServiceAccess,
 } from '@cacic/shared-types';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ApiService } from '../../shared/services/api.service';
+import {
+  EffectivePermissionsComponent,
+  directRemovalNotice,
+} from '../../shared/components/effective-permissions.component';
 import { ConfirmationDialogComponent } from '../../shared/components/confirmation-dialog.component';
-import { formatLocalizedDate } from '../../shared/utils/date-fns';
+import { formatPermissionPeriod } from '../../shared/utils/permission-period';
 import { getApiErrorMessage } from '../../shared/utils/api-error-message';
 
 @Component({
   selector: 'app-permissions-self-service',
   imports: [
+    EffectivePermissionsComponent,
     RouterLink,
+    AccountNavbarComponent,
+    MatProgressBar,
     MatButtonModule,
-    MatCardModule,
-    MatChipsModule,
-    MatDividerModule,
     MatIconModule,
-    MatProgressSpinnerModule,
-    MatToolbarModule,
     MatTooltipModule,
   ],
   templateUrl: './permissions-self-service.component.html',
@@ -45,6 +44,7 @@ export class PermissionsSelfServiceComponent implements OnInit {
   private snackBar = inject(MatSnackBar);
 
   protected access = signal<PermissionSelfServiceAccess>({
+    liveAccess: null,
     memberships: [],
     grants: [],
   });
@@ -54,7 +54,7 @@ export class PermissionsSelfServiceComponent implements OnInit {
 
   protected memberships = computed(() => this.access().memberships);
   protected grants = computed(() => this.access().grants);
-  protected hasAccess = computed(() => this.memberships().length > 0 || this.grants().length > 0);
+  protected liveAccess = computed(() => this.access().liveAccess);
 
   ngOnInit(): void {
     this.loadAccess();
@@ -87,7 +87,9 @@ export class PermissionsSelfServiceComponent implements OnInit {
       width: '460px',
       data: {
         title: 'Remover permissão',
-        message: `Remover ${this.getPermissionLabel(grant)} da sua conta?`,
+        message:
+          `Remover a concessão direta de ${this.getPermissionLabel(grant)}?` +
+          directRemovalNotice(this.liveAccess(), grant.permission),
         confirmText: 'Remover',
         cancelText: 'Cancelar',
       },
@@ -112,7 +114,10 @@ export class PermissionsSelfServiceComponent implements OnInit {
       access: 'Acesso',
       'super-admin': 'Super Admin',
     };
-    const readableRole = roleLabels[grant.roleName] ?? grant.roleName.replace(/#/g, ' ').replace(/-/g, ' ');
+    const readableRole =
+      this.liveAccess()?.labels[grant.permission] ??
+      roleLabels[grant.roleName] ??
+      grant.roleName.replace(/#/g, ' ').replace(/-/g, ' ');
     return `${this.getClientLabel(grant.clientId)}: ${readableRole}`;
   }
 
@@ -126,13 +131,7 @@ export class PermissionsSelfServiceComponent implements OnInit {
     return labels[status] ?? status;
   }
 
-  protected formatMembership(membership: PermissionGroupMembership): string {
-    return this.formatPeriod(membership.validFrom, membership.validUntil);
-  }
-
-  protected formatGrant(grant: KeycloakPermissionGrant): string {
-    return this.formatPeriod(grant.validFrom, grant.validUntil);
-  }
+  protected readonly formatPeriod = formatPermissionPeriod;
 
   private loadAccess(): void {
     this.loading.set(true);
@@ -211,15 +210,5 @@ export class PermissionsSelfServiceComponent implements OnInit {
 
   private getClientLabel(clientId: string): string {
     return KEYCLOAK_PERMISSION_CLIENTS.find((definition) => definition.clientId === clientId)?.label ?? clientId;
-  }
-
-  private formatPeriod(validFrom: string | null | undefined, validUntil: string | null | undefined): string {
-    const start = validFrom ? this.formatDate(validFrom) : 'agora';
-    const end = validUntil ? this.formatDate(validUntil) : 'sem fim';
-    return `${start} até ${end}`;
-  }
-
-  private formatDate(value: string): string {
-    return formatLocalizedDate(value, 'Pp');
   }
 }

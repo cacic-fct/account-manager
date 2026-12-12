@@ -29,6 +29,7 @@ import {
   KEYCLOAK_PERMISSIONS_QUEUE,
   SyncPermissionGrantsJob,
 } from './keycloak-permissions.queue';
+import { getPermissionGroupDefinition } from './keycloak-permissions.helpers';
 import { KeycloakPermissionsSyncService } from './keycloak-permissions-sync.service';
 
 @Injectable()
@@ -63,6 +64,10 @@ export class KeycloakPermissionsService implements OnApplicationBootstrap {
 
   listCatalog(): Promise<KeycloakPermissionDefinition[]> {
     return this.catalog.listCatalog();
+  }
+
+  getGroupLiveAccess(groupKey: PermissionGroupKey): Promise<KeycloakPermissionLiveAccess> {
+    return this.catalog.getGroupLiveAccess(getPermissionGroupDefinition(groupKey));
   }
 
   getUserLiveAccess(userId: string): Promise<KeycloakPermissionLiveAccess> {
@@ -137,12 +142,13 @@ export class KeycloakPermissionsService implements OnApplicationBootstrap {
   }
 
   async getSelfServiceAccess(userId: string): Promise<PermissionSelfServiceAccess> {
-    const [memberships, grants] = await Promise.all([
+    const [memberships, grants, liveAccess] = await Promise.all([
       this.memberships.listUserMemberships(userId),
       this.grants.listUserGrants(userId),
+      this.getUserLiveAccess(userId).catch(() => null),
     ]);
 
-    return { memberships, grants };
+    return { memberships, grants, liveAccess };
   }
 
   selfRemoveMembership(userId: string, membershipId: string): Promise<PermissionSelfRemovalResult> {

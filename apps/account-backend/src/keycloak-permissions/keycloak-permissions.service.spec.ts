@@ -98,6 +98,10 @@ type PrismaMock = {
 };
 
 type KeycloakMock = {
+  getRoleOrigins: jest.Mock<
+    ReturnType<KeycloakService['getRoleOrigins']>,
+    Parameters<KeycloakService['getRoleOrigins']>
+  >;
   getUserClientRoles: jest.Mock<
     ReturnType<KeycloakService['getUserClientRoles']>,
     Parameters<KeycloakService['getUserClientRoles']>
@@ -293,6 +297,7 @@ const createContext = () => {
   prisma.studentEntityMembership.findFirst.mockResolvedValue(null);
 
   const keycloakService: KeycloakMock = {
+    getRoleOrigins: jest.fn().mockResolvedValue({}),
     getUserClientRoles: jest
       .fn<ReturnType<KeycloakService['getUserClientRoles']>, Parameters<KeycloakService['getUserClientRoles']>>()
       .mockResolvedValue([]),
@@ -564,12 +569,19 @@ describe('KeycloakPermissionsService', () => {
     ]);
     await expect(service.getUserLiveAccess('user-1')).resolves.toEqual({
       permissions: ['cacic-event-manager:events#publish'],
+      origins: { 'cacic-event-manager:events#publish': [] },
+      labels: { 'cacic-event-manager:events#publish': expect.any(String) },
       groupKeys: [PermissionGroupKey.Cacic],
     });
     expect(prisma.studentEntityMembership.findMany).not.toHaveBeenCalled();
     keycloakService.getUserClientRoles.mockResolvedValue([]);
     keycloakService.getUserGroupMemberships.mockResolvedValue([]);
-    await expect(service.getUserLiveAccess('user-1')).resolves.toEqual({ permissions: [], groupKeys: [] });
+    await expect(service.getUserLiveAccess('user-1')).resolves.toEqual({
+      permissions: [],
+      groupKeys: [],
+      origins: {},
+      labels: {},
+    });
   });
 
   it('does not return incomplete live access as an empty access list', async () => {
@@ -810,6 +822,60 @@ describe('KeycloakPermissionsService', () => {
     expect(prisma.keycloakGroupPermissionGrant.create).not.toHaveBeenCalled();
     expect(keycloakService.addGroupClientRoles).not.toHaveBeenCalled();
     expect(keycloakService.removeGroupClientRoles).not.toHaveBeenCalled();
+  });
+
+  it('checks inherited roles before adding or removing group members', async () => {
+    const { accountPermissionService, keycloakService, prisma, service } = createContext();
+    const permission = AccountManagerPermission.PermissionGrantRead;
+    keycloakService.getRoleOrigins.mockResolvedValue({
+      [permission]: [{ groupPath: '/Comissões', composite: 'editor' }],
+    });
+    accountPermissionService.canAssignPermission.mockResolvedValue(false);
+    accountPermissionService.canRevokePermission.mockResolvedValue(false);
+    await expect(
+      service.createPermissionGroupMembership(
+        {
+          userId: 'user-1',
+          groupKey: PermissionGroupKey.Cacic,
+          validFrom: new Date().toISOString(),
+        },
+        'admin-1',
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(accountPermissionService.canAssignPermission).toHaveBeenCalledWith('admin-1', permission);
+    expect(prisma.studentEntityMembership.create).not.toHaveBeenCalled();
+    prisma.studentEntityMembership.findFirst.mockResolvedValue(createMembership());
+    await expect(service.deletePermissionGroupMembership('membership-1', 'admin-1')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(accountPermissionService.canRevokePermission).toHaveBeenCalledWith('admin-1', permission);
+    expect(keycloakService.removeUserFromGroupId).not.toHaveBeenCalled();
+  });
+
+  it('rejects membership changes when inherited mappings cannot be verified', async () => {
+    const { keycloakService, prisma, service } = createContext();
+    keycloakService.getRoleOrigins.mockRejectedValue(new Error('Unavailable'));
+    await expect(
+      service.createPermissionGroupMembership(
+        {
+          userId: 'user-1',
+          groupKey: PermissionGroupKey.Cacic,
+          validFrom: new Date().toISOString(),
+        },
+        'admin-1',
+      ),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(prisma.studentEntityMembership.create).not.toHaveBeenCalled();
+  });
+
+  it('preserves local self-service records when live roles are unavailable', async () => {
+    const { service, keycloakService, prisma } = createContext();
+    prisma.studentEntityMembership.findMany.mockResolvedValue([createMembership()]);
+    keycloakService.getUserClientRoles.mockRejectedValue(new Error('Unavailable'));
+    await expect(service.getSelfServiceAccess('user-1')).resolves.toMatchObject({
+      liveAccess: null,
+      memberships: [{ id: 'membership-1' }],
+    });
   });
 
   it('creates a permission group membership and reconciles Keycloak plus Discord side effects', async () => {

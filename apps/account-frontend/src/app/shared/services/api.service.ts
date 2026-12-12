@@ -270,6 +270,10 @@ export class ApiService {
     return this.keycloakPermissionsApi.getPermissionGroupCatalog();
   }
 
+  getPermissionGroupLiveAccess(groupKey: PermissionGroupKey): Observable<KeycloakPermissionLiveAccess> {
+    return this.keycloakPermissionsApi.getPermissionGroupLiveAccess(groupKey);
+  }
+
   getPermissionGroupRoleGrants(groupKey: PermissionGroupKey): Observable<PermissionGroupRoleGrant[]> {
     return this.keycloakPermissionsApi.getPermissionGroupRoleGrants(groupKey);
   }

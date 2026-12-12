@@ -8,6 +8,7 @@ import { AuthController } from '../src/auth/auth.controller';
 import { CsrfService } from '../src/auth/csrf/csrf.service';
 import { AuthGuard } from '../src/auth/guards/auth.guard';
 import { JwtPayload, JwtService } from '../src/auth/jwt/jwt.service';
+import { ApplicationVisibilityService } from '../src/auth/services/application-visibility.service';
 import { AccountPermissionService } from '../src/auth/services/account-permission.service';
 import { KeycloakService } from '../src/auth/services/keycloak.service';
 import { UserService } from '../src/auth/services/user.service';
@@ -50,6 +51,7 @@ describe('Keycloak authentication (e2e)', () => {
       controllers: [AuthController],
       providers: [
         KeycloakService,
+        ApplicationVisibilityService,
         JwtService,
         AuthGuard,
         CsrfService,

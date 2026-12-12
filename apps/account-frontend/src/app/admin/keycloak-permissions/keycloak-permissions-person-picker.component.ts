@@ -31,8 +31,6 @@ export type PermissionPersonSearchForm = FormGroup<{
           <span>{{ selectedUsers().length }} pessoa(s) selecionada(s)</span>
         } @else if (selectedUser(); as user) {
           <span>{{ user.displayName }} selecionada</span>
-        } @else {
-          <span>{{ emptyHint() }}</span>
         }
       </div>
 
@@ -40,14 +38,14 @@ export type PermissionPersonSearchForm = FormGroup<{
         <mat-form-field appearance="outline">
           <mat-label>Nome, CPF ou e-mail</mat-label>
           <input matInput type="search" formControlName="query" />
-          <mat-icon matSuffix>search</mat-icon>
+
           @if (searchForm().controls.query.hasError('required')) {
             <mat-error>Informe nome, CPF ou e-mail.</mat-error>
           } @else if (searchForm().controls.query.hasError('minlength')) {
             <mat-error>Digite pelo menos 2 caracteres.</mat-error>
           }
         </mat-form-field>
-        <button mat-flat-button color="primary" type="submit" [disabled]="searching()">
+        <button matButton="outlined" type="submit" [disabled]="searching()">
           @if (searching()) {
             <mat-spinner diameter="20"></mat-spinner>
           } @else {
@@ -56,7 +54,7 @@ export type PermissionPersonSearchForm = FormGroup<{
           @if (searching()) {
             Buscando
           } @else {
-            Buscar pessoa
+            Buscar
           }
         </button>
       </form>
@@ -103,7 +101,6 @@ export type PermissionPersonSearchForm = FormGroup<{
 })
 export class KeycloakPermissionsPersonPickerComponent {
   ariaLabel = input.required<string>();
-  emptyHint = input.required<string>();
   multiple = input(false);
   searchForm = input.required<PermissionPersonSearchForm>();
   searching = input.required<boolean>();

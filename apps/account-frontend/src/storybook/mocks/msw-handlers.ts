@@ -28,6 +28,7 @@ import {
   PermissionGroupKey,
   type DiscordManagedRoleCategory,
   type KeycloakPermissionUser,
+  type KeycloakPermissionOrigins,
   type KeycloakPermissionGrantCreateRequest,
   type DiscordManagedRoleOverrideCreateRequest,
   type DiscordManagedRoleOverrideUpdateRequest,
@@ -158,6 +159,38 @@ const getUserGrants = (userId: string) => {
 
   return [];
 };
+
+function mockLiveAccess(groupKeys: PermissionGroupKey[], grants: ReturnType<typeof getUserGrants>) {
+  const origins: KeycloakPermissionOrigins = {};
+  for (const grant of grants) {
+    if (grant.status === 'active') origins[grant.permission] = [{ rootPermission: grant.permission }];
+  }
+  for (const key of groupKeys) {
+    const group = mockPermissionGroupCatalog.find((entry) => entry.key === key);
+    if (!group) continue;
+    const groupId = group.keycloakGroupId;
+    const groupPath = group.keycloakGroupPath;
+    for (const grant of mockPermissionGroupRoleGrants) {
+      if (grant.groupKey !== key || grant.status !== 'active') continue;
+      (origins[grant.permission] ??= []).push({ groupId, groupPath, membershipId: groupId, membershipPath: groupPath });
+    }
+    (origins['cacic-voto:poll#read'] ??= []).push({
+      groupId: group.keycloakGroupIdPath.split('/')[0],
+      groupPath: '/' + group.rootLabel,
+      membershipId: groupId,
+      membershipPath: groupPath,
+      composite: 'Observador',
+    });
+  }
+  const permissions = Object.keys(origins);
+  const labels = Object.fromEntries(
+    permissions.map((permission) => [
+      permission,
+      mockKeycloakPermissionCatalog.find((entry) => entry.permission === permission)?.label ?? permission,
+    ]),
+  );
+  return { permissions, groupKeys, origins, labels };
+}
 
 const searchPermissionUsers = (users: KeycloakPermissionUser[], query: string) => {
   const normalizedQuery = query.trim().toLowerCase();
@@ -495,6 +528,10 @@ export const keycloakPermissionHandlers = [
     await delayForStory();
     return HttpResponse.json(mockPermissionGroupCatalog);
   }),
+  http.get(`${API_BASE}/admin/permissions/groups/:groupKey/live-access`, async ({ params }) => {
+    await delayForStory();
+    return HttpResponse.json(mockLiveAccess([params['groupKey'] as PermissionGroupKey], []));
+  }),
   http.get(`${API_BASE}/admin/permissions/groups/:groupKey/role-grants`, async ({ params }) => {
     await delayForStory();
     const groupKey = String(params['groupKey']) as PermissionGroupKey;
@@ -530,15 +567,7 @@ export const keycloakPermissionHandlers = [
     const userId = String(params['userId']);
     const memberships = getUserMemberships(userId).filter((membership) => membership.status === 'active');
     const groupKeys = memberships.map((membership) => membership.groupKey);
-    const permissions = [
-      ...getUserGrants(userId)
-        .filter((grant) => grant.status === 'active')
-        .map((grant) => grant.permission),
-      ...mockPermissionGroupRoleGrants
-        .filter((grant) => grant.status === 'active' && groupKeys.includes(grant.groupKey))
-        .map((grant) => grant.permission),
-    ];
-    return HttpResponse.json({ permissions: [...new Set(permissions)], groupKeys });
+    return HttpResponse.json(mockLiveAccess(groupKeys, getUserGrants(userId)));
   }),
   http.get(`${API_BASE}/admin/permissions/users/:userId/grants`, async ({ params }) => {
     await delayForStory();
@@ -627,25 +656,12 @@ export const keycloakPermissionHandlers = [
   }),
   http.get(`${API_BASE}/permissions/me`, async () => {
     await delayForStory();
-    const memberships = getUserMemberships(mockKeycloakPermissionUsers[0].id);
-    const grants = getUserGrants(mockKeycloakPermissionUsers[0].id);
-
-    if (keycloakPermissionsStoryState.selfServiceMode === 'empty') {
-      return HttpResponse.json({ memberships: [], grants: [] });
-    }
-
-    if (keycloakPermissionsStoryState.selfServiceMode === 'groups-only') {
-      return HttpResponse.json({ memberships, grants: [] });
-    }
-
-    if (keycloakPermissionsStoryState.selfServiceMode === 'grants-only') {
-      return HttpResponse.json({ memberships: [], grants });
-    }
-
-    return HttpResponse.json({
-      memberships,
-      grants,
-    });
+    const mode = keycloakPermissionsStoryState.selfServiceMode;
+    const id = mockKeycloakPermissionUsers[0].id;
+    const memberships = mode === 'empty' || mode === 'grants-only' ? [] : getUserMemberships(id);
+    const grants = mode === 'empty' || mode === 'groups-only' ? [] : getUserGrants(id);
+    const groupKeys = memberships.filter((entry) => entry.status === 'active').map((entry) => entry.groupKey);
+    return HttpResponse.json({ memberships, grants, liveAccess: mockLiveAccess(groupKeys, grants) });
   }),
   http.delete(`${API_BASE}/permissions/me/groups/:id`, async ({ params }) => {
     await delayForStory();

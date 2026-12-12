@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Session, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  Session,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { AccountManagerPermission, PermissionGroupKey } from '@cacic/shared-types';
 import { ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AccountPermissions, Auth } from '../auth/guards/auth.decorator';
@@ -104,6 +117,27 @@ export class KeycloakPermissionsController {
   @Get('groups/catalog')
   listPermissionGroups() {
     return this.keycloakPermissions.listPermissionGroups();
+  }
+
+  @ApiOperation({
+    summary: 'Read effective Keycloak roles for a group',
+    description: 'Includes parent groups and recursive composites. Only direct mappings can be edited.',
+  })
+  @ApiParam({ name: 'groupKey', example: 'CACIC' })
+  @ApiResponse({
+    status: 200,
+    description: 'Live roles and the mapping paths that confer them.',
+    example: {
+      permissions: ['cacic-voto:poll#read'],
+      labels: { 'cacic-voto:poll#read': 'Ler votações' },
+      origins: { 'cacic-voto:poll#read': [{ groupPath: '/Comissões', composite: 'editor' }] },
+      groupKeys: [],
+    },
+  })
+  @AccountPermissions(PERMISSION_READ)
+  @Get('groups/:groupKey/live-access')
+  getGroupLiveAccess(@Param('groupKey') groupKey: PermissionGroupKey) {
+    return this.keycloakPermissions.getGroupLiveAccess(groupKey);
   }
 
   @ApiOperation({ summary: 'List Keycloak role grants enabled for a group' })
@@ -222,6 +256,8 @@ export class KeycloakPermissionsController {
     description: 'Current Keycloak access returned successfully. An unavailable client fails the read.',
     example: {
       permissions: ['cacic-account-manager:permission-grant#read'],
+      labels: { 'cacic-account-manager:permission-grant#read': 'Ler permissões' },
+      origins: { 'cacic-account-manager:permission-grant#read': [{ groupPath: '/CACiC' }] },
       groupKeys: ['CACIC'],
     },
   })
@@ -579,11 +615,17 @@ export class KeycloakPermissionsController {
 export class UserPermissionsController {
   constructor(private readonly keycloakPermissions: KeycloakPermissionsService) {}
 
-  @ApiOperation({ summary: 'List current user groups and direct permissions' })
+  private requireUserId(session: AuthSession): string {
+    const userId = session.user?.keycloakId;
+    if (!userId) throw new UnauthorizedException('Entre novamente para continuar.');
+    return userId;
+  }
+
+  @ApiOperation({ summary: 'List local records and live effective roles with their origins' })
   @Auth()
   @Get('me')
   getSelfServiceAccess(@Session() session: AuthSession) {
-    return this.keycloakPermissions.getSelfServiceAccess(session.user!.keycloakId);
+    return this.keycloakPermissions.getSelfServiceAccess(this.requireUserId(session));
   }
 
   @ApiOperation({ summary: 'Remove current user from a managed group' })
@@ -591,7 +633,7 @@ export class UserPermissionsController {
   @UseGuards(CsrfGuard)
   @Delete('me/groups/:id')
   selfRemoveMembership(@Param('id') id: string, @Session() session: AuthSession) {
-    return this.keycloakPermissions.selfRemoveMembership(session.user!.keycloakId, id);
+    return this.keycloakPermissions.selfRemoveMembership(this.requireUserId(session), id);
   }
 
   @ApiOperation({ summary: 'Remove a direct permission from current user' })
@@ -599,6 +641,6 @@ export class UserPermissionsController {
   @UseGuards(CsrfGuard)
   @Delete('me/grants/:id')
   selfRemoveGrant(@Param('id') id: string, @Session() session: AuthSession) {
-    return this.keycloakPermissions.selfRemoveGrant(session.user!.keycloakId, id);
+    return this.keycloakPermissions.selfRemoveGrant(this.requireUserId(session), id);
   }
 }

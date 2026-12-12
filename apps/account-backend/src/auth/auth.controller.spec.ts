@@ -11,6 +11,8 @@ import { AccountPermissionService } from './services/account-permission.service'
 import { KeycloakService } from './services/keycloak.service';
 import { UserService } from './services/user.service';
 import { TotpService } from '../totp/totp.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { ApplicationVisibilityService } from './services/application-visibility.service';
 import { RedisService } from '../redis/redis.service';
 
 type KeycloakServiceMock = Pick<
@@ -60,7 +62,9 @@ const createController = (configOverrides: Record<string, string> = {}) => {
       .mockResolvedValue(1),
   };
 
+  const applicationVisibility = { findUnique: jest.fn().mockResolvedValue(null) };
   return {
+    applicationVisibility,
     controller: new AuthController(
       keycloakService as unknown as KeycloakService,
       userService as unknown as UserService,
@@ -68,6 +72,10 @@ const createController = (configOverrides: Record<string, string> = {}) => {
       accountPermissionService,
       totpService,
       redisService as unknown as RedisService,
+      new ApplicationVisibilityService(
+        keycloakService as unknown as KeycloakService,
+        { applicationVisibility } as unknown as PrismaService,
+      ),
     ),
     keycloakService,
     userService,
@@ -266,6 +274,48 @@ describe('AuthController OAuth callback cleanup', () => {
 });
 
 describe('AuthController redirect policy', () => {
+  it('keeps the Event Manager destination across session rotation until onboarding completes', async () => {
+    const { controller, keycloakService, userService } = createController({
+      ALLOWED_REDIRECT_URLS: 'https://events.example.test/app',
+    });
+    const target = 'https://events.example.test/app/events/42?tab=tickets&sort=desc';
+    const session = createSession();
+    const request = { session } as unknown as AuthRequest;
+    const { res, redirect } = createRedirectResponse();
+    await controller.login(target, '', session, res);
+    session.regenerate = (done) => {
+      request.session = { save: session.save, destroy: session.destroy };
+      done();
+    };
+    const profile = { keycloakId: 'user-1', email: 'user@example.test', isOnboarded: false };
+    keycloakService.exchangeCodeForTokens.mockResolvedValue({
+      access_token: 'access',
+      refresh_token: 'refresh',
+      id_token: 'id',
+    });
+    keycloakService.getUserInfo.mockResolvedValue({ sub: profile.keycloakId } as never);
+    userService.findByKeycloakId.mockResolvedValue(profile as never);
+    userService.updateFromKeycloakOAuth.mockResolvedValue(profile as never);
+    userService.checkOnboardingStatus.mockResolvedValue({ needsOnboarding: true, missingFields: [] });
+
+    await controller.callback('code', session.oauthState!, '', session, request, res);
+
+    expect(redirect).toHaveBeenLastCalledWith('http://localhost:4200/onboarding');
+    expect(controller.consumePostOnboardingRedirect(request.session)).toEqual({ redirectUrl: null });
+    request.session.user!.isOnboarded = true;
+    expect(controller.consumePostOnboardingRedirect(request.session)).toEqual({ redirectUrl: target });
+    expect(controller.consumePostOnboardingRedirect(request.session)).toEqual({ redirectUrl: null });
+  });
+
+  it('discards a pending destination outside the configured allowlist', () => {
+    const { controller } = createController();
+    const session = createSession();
+    session.user = { keycloakId: 'user-1', email: 'user@example.test', isOnboarded: true };
+    session.postOnboardingRedirect = 'https://untrusted.example.test/';
+    expect(controller.consumePostOnboardingRedirect(session)).toEqual({ redirectUrl: null });
+    expect(session.postOnboardingRedirect).toBeUndefined();
+  });
+
   it('enforces configured path prefixes and rejects ambiguous absolute URLs', () => {
     const { controller } = createController({
       FRONTEND_URL: 'https://account.example.test/app',
@@ -412,6 +462,19 @@ describe('AuthController logout', () => {
 });
 
 describe('AuthController applications', () => {
+  it('excludes hidden clients from the user response', async () => {
+    const { controller, keycloakService, applicationVisibility } = createController();
+    applicationVisibility.findUnique.mockResolvedValue({ visibleClientIds: ['shown'] });
+    keycloakService.getUserApplications.mockResolvedValue(
+      ['shown', 'hidden'].map((id) => ({ id, clientId: id, name: id, enabled: true, publicClient: true })),
+    );
+    const apps = await controller.getUserApplications({
+      user: { email: 'user@example.org', keycloakId: 'user', isOnboarded: true },
+      destroy: jest.fn(),
+    });
+    expect(apps.map((app) => app.id)).toEqual(['shown']);
+  });
+
   it("uses Keycloak's canonical logoUri attribute and falls back when it is not configured", async () => {
     const { controller, keycloakService } = createController();
     keycloakService.getUserApplications.mockResolvedValue([

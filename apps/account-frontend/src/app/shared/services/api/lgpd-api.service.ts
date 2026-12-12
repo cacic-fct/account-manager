@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import type {
   AdminDeleteAccountRequest,
+  AdminLgpdRequest,
+  LgpdExportAccess,
   DeleteAccountRequest,
   DeleteAccountResponse,
   LgpdRequest,
@@ -18,6 +20,26 @@ export class LgpdApiService {
   private readonly baseUrl = getApiBaseUrl();
   private http = inject(HttpClient);
   private cacheService = inject(CacheService);
+
+  getExportAccess(): Observable<LgpdExportAccess> {
+    return this.http.get<LgpdExportAccess>(`${this.baseUrl}/lgpd/admin/export-access`, { withCredentials: true });
+  }
+
+  getAdminExports(): Observable<AdminLgpdRequest[]> {
+    return this.http.get<AdminLgpdRequest[]>(`${this.baseUrl}/lgpd/admin/exports`, { withCredentials: true });
+  }
+
+  createAdminExport(email: string): Observable<LgpdRequestDetail> {
+    return this.http.post<LgpdRequestDetail>(
+      `${this.baseUrl}/lgpd/admin/exports`,
+      { email },
+      { withCredentials: true },
+    );
+  }
+
+  adminDownloadUrl(id: string): string {
+    return `${this.baseUrl}/lgpd/admin/exports/${id}/download`;
+  }
 
   createLgpdRequest(): Observable<LgpdRequestDetail> {
     return this.http

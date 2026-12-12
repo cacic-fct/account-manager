@@ -48,6 +48,15 @@
       }
     ],
     "client": {
+      "cacic-voto": [
+        { "name": "poll#read", "clientRole": true },
+        {
+          "name": "observer",
+          "clientRole": true,
+          "composite": true,
+          "composites": { "client": { "cacic-voto": ["poll#read"] } }
+        }
+      ],
       "cacic-account-manager": [
         {
           "name": "access",
@@ -146,6 +155,7 @@
     },
     {
       "name": "student-entities",
+      "clientRoles": { "cacic-voto": ["observer"] },
       "subGroups": [
         {
           "name": "cacic",
@@ -767,6 +777,13 @@
       "optionalClientScopes": []
     },
     {
+      "clientId": "cacic-voto",
+      "name": "CACiC Voto",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true
+    },
+    {
       "clientId": "cacic-voto-m2m",
       "name": "CACiC Voto M2M",
       "enabled": true,
@@ -933,6 +950,7 @@
           "query-users",
           "query-groups",
           "view-clients",
+          "view-realm",
           "query-clients"
         ]
       }

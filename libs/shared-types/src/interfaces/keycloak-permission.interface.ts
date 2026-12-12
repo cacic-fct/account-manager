@@ -34,10 +34,14 @@ export const AccountManagerKeycloakRole = {
   Access: 'access',
   SuperAdmin: 'super-admin',
   DiscordManagementRead: 'discord-management#read',
+  ApplicationVisibilityUpdate: 'application-visibility#update',
   DiscordManagementUpdate: 'discord-management#update',
   StudentVerificationRead: 'student-verification#read',
   StudentVerificationReview: 'student-verification#review',
   StudentVerificationDownload: 'student-verification#download',
+  LgpdExportRead: 'lgpd-export#read',
+  LgpdExportCreate: 'lgpd-export#create',
+  LgpdExportDownload: 'lgpd-export#download',
   AccountDeletionRead: 'account-deletion#read',
   AccountDeletionUpdate: 'account-deletion#update',
   PermissionGrantRead: 'permission-grant#read',
@@ -52,10 +56,14 @@ export const ACCOUNT_MANAGER_PERMISSION_CLIENT_ID = 'cacic-account-manager' sati
 
 export const ACCOUNT_MANAGER_ADMIN_ROLE_CATALOG = [
   AccountManagerKeycloakRole.DiscordManagementRead,
+  AccountManagerKeycloakRole.ApplicationVisibilityUpdate,
   AccountManagerKeycloakRole.DiscordManagementUpdate,
   AccountManagerKeycloakRole.StudentVerificationRead,
   AccountManagerKeycloakRole.StudentVerificationReview,
   AccountManagerKeycloakRole.StudentVerificationDownload,
+  AccountManagerKeycloakRole.LgpdExportRead,
+  AccountManagerKeycloakRole.LgpdExportCreate,
+  AccountManagerKeycloakRole.LgpdExportDownload,
   AccountManagerKeycloakRole.AccountDeletionRead,
   AccountManagerKeycloakRole.AccountDeletionUpdate,
   AccountManagerKeycloakRole.PermissionGrantRead,
@@ -117,10 +125,14 @@ export const AccountManagerPermission = {
   Access: buildAccountManagerPermissionId(AccountManagerKeycloakRole.Access),
   SuperAdmin: buildAccountManagerPermissionId(AccountManagerKeycloakRole.SuperAdmin),
   DiscordManagementRead: buildAccountManagerPermissionId(AccountManagerKeycloakRole.DiscordManagementRead),
+  ApplicationVisibilityUpdate: buildAccountManagerPermissionId(AccountManagerKeycloakRole.ApplicationVisibilityUpdate),
   DiscordManagementUpdate: buildAccountManagerPermissionId(AccountManagerKeycloakRole.DiscordManagementUpdate),
   StudentVerificationRead: buildAccountManagerPermissionId(AccountManagerKeycloakRole.StudentVerificationRead),
   StudentVerificationReview: buildAccountManagerPermissionId(AccountManagerKeycloakRole.StudentVerificationReview),
   StudentVerificationDownload: buildAccountManagerPermissionId(AccountManagerKeycloakRole.StudentVerificationDownload),
+  LgpdExportRead: buildAccountManagerPermissionId(AccountManagerKeycloakRole.LgpdExportRead),
+  LgpdExportCreate: buildAccountManagerPermissionId(AccountManagerKeycloakRole.LgpdExportCreate),
+  LgpdExportDownload: buildAccountManagerPermissionId(AccountManagerKeycloakRole.LgpdExportDownload),
   AccountDeletionRead: buildAccountManagerPermissionId(AccountManagerKeycloakRole.AccountDeletionRead),
   AccountDeletionUpdate: buildAccountManagerPermissionId(AccountManagerKeycloakRole.AccountDeletionUpdate),
   PermissionGrantRead: buildAccountManagerPermissionId(AccountManagerKeycloakRole.PermissionGrantRead),
@@ -133,10 +145,14 @@ export type AccountManagerPermission = (typeof AccountManagerPermission)[keyof t
 
 export const ACCOUNT_MANAGER_ADMIN_PERMISSIONS = [
   AccountManagerPermission.DiscordManagementRead,
+  AccountManagerPermission.ApplicationVisibilityUpdate,
   AccountManagerPermission.DiscordManagementUpdate,
   AccountManagerPermission.StudentVerificationRead,
   AccountManagerPermission.StudentVerificationReview,
   AccountManagerPermission.StudentVerificationDownload,
+  AccountManagerPermission.LgpdExportRead,
+  AccountManagerPermission.LgpdExportCreate,
+  AccountManagerPermission.LgpdExportDownload,
   AccountManagerPermission.AccountDeletionRead,
   AccountManagerPermission.AccountDeletionUpdate,
   AccountManagerPermission.PermissionGrantRead,
@@ -357,12 +373,27 @@ export interface KeycloakPermissionSyncResult {
   failed: number;
 }
 
+export interface KeycloakPermissionOrigin {
+  /** Direct mapping at the root of a composite chain, when managed. */
+  rootPermission?: string;
+  composite?: string;
+  groupId?: string;
+  groupPath?: string;
+  membershipId?: string;
+  membershipPath?: string;
+}
+
+export type KeycloakPermissionOrigins = Record<string, KeycloakPermissionOrigin[]>;
+
 export interface KeycloakPermissionLiveAccess {
+  origins: KeycloakPermissionOrigins;
+  labels: Record<string, string>;
   permissions: string[];
   groupKeys: PermissionGroupKey[];
 }
 
 export interface PermissionSelfServiceAccess {
+  liveAccess: KeycloakPermissionLiveAccess | null;
   memberships: PermissionGroupMembership[];
   grants: KeycloakPermissionGrant[];
 }

@@ -5,6 +5,7 @@ import {
   buildKeycloakPermissionId,
   KeycloakPermissionDefinition,
   KeycloakPermissionLiveAccess,
+  KeycloakPermissionOrigins,
   parseKeycloakPermissionId,
 } from '@cacic/shared-types';
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
@@ -106,18 +107,43 @@ export class KeycloakPermissionsCatalogService {
       ]);
       const groupIds = new Set(groups.map((group) => group.id));
 
-      return {
-        permissions: [...new Set(roleLists.flat())].sort(),
-        groupKeys: PERMISSION_GROUP_CATALOG.filter((group) => groupIds.has(group.keycloakGroupId)).map(
-          (group) => group.key,
-        ),
-      };
+      const origins = await this.keycloakService.getRoleOrigins({ userId, groups });
+      const permissions = [...new Set(roleLists.flat())].sort();
+      const groupKeys = PERMISSION_GROUP_CATALOG.filter((group) => groupIds.has(group.keycloakGroupId)).map(
+        (group) => group.key,
+      );
+      return this.describeAccess(permissions, origins, groupKeys);
     } catch (error) {
       this.logger.error('Failed to read current permissions for an account', { userId, error });
       throw new ServiceUnavailableException(
         'Não foi possível consultar as permissões atuais da conta. Tente novamente em alguns minutos.',
       );
     }
+  }
+
+  async getGroupLiveAccess(group: PermissionGroupDefinition): Promise<KeycloakPermissionLiveAccess> {
+    try {
+      const origins = await this.keycloakService.getRoleOrigins({ groupId: group.keycloakGroupId });
+      return this.describeAccess(Object.keys(origins).sort(), origins, []);
+    } catch (error) {
+      this.logger.error('Failed to resolve group role origins', error);
+      throw new ServiceUnavailableException('Não foi possível consultar as permissões herdadas do grupo.');
+    }
+  }
+
+  private describeAccess(
+    permissions: string[],
+    origins: KeycloakPermissionOrigins,
+    groupKeys: KeycloakPermissionLiveAccess['groupKeys'],
+  ): KeycloakPermissionLiveAccess {
+    const labels: Record<string, string> = {};
+    const visibleOrigins: KeycloakPermissionOrigins = {};
+    for (const permission of permissions) {
+      const parsed = parseKeycloakPermissionId(permission);
+      if (parsed) labels[permission] = getRoleLabel(parsed.roleName, parsed.clientId);
+      visibleOrigins[permission] = origins[permission] ?? [];
+    }
+    return { permissions, labels, origins: visibleOrigins, groupKeys };
   }
 
   async listKeycloakGroupPermissions(

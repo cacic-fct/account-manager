@@ -1,7 +1,29 @@
+import { KEYCLOAK_PERMISSION_CLIENTS } from '@cacic/shared-types';
+import { resolveRoleOrigins, type RoleTarget } from './role-origins';
 import { KeycloakGroup } from './keycloak.types';
 import { KeycloakUserOperations } from './keycloak-user.operations';
 
 export abstract class KeycloakRoleGroupOperations extends KeycloakUserOperations {
+  async getRoleOrigins(target: RoleTarget) {
+    const token = await this.getAdminToken();
+    const clients = await Promise.all(
+      KEYCLOAK_PERMISSION_CLIENTS.map(
+        async ({ clientId }) => [await this.getClientUuid(clientId, token), clientId] as const,
+      ),
+    );
+    const read = async <T>(path: string): Promise<T> => {
+      const response = await this.fetchWithTimeout(
+        `${this.keycloakUrl}/admin/realms/${encodeURIComponent(this.realm)}/${path}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok) {
+        throw new Error(`Failed to resolve Keycloak role origins (${response.status})`);
+      }
+      return response.json() as Promise<T>;
+    };
+    return resolveRoleOrigins(target, new Map(clients), read);
+  }
+
   async getUserGroups(userId: string): Promise<string[]> {
     const groups = await this.getUserGroupMemberships(userId);
     return groups.map((group) => group.name);

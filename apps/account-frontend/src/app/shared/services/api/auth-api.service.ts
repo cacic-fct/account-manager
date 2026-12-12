@@ -7,6 +7,13 @@ import { CacheService } from '../cache.service';
 import { getApiBaseUrl } from '../../utils/api-url.util';
 import { API_CACHE_DURATIONS, API_CACHE_KEYS } from './api-cache.constants';
 
+export interface LauncherApplication {
+  id: string;
+  clientId: string;
+  name: string;
+  visible: boolean;
+}
+
 export interface PasswordLoginRequest {
   email: string;
   password: string;
@@ -182,6 +189,16 @@ export class AuthApiService {
     return this.http.get<{ isAdmin: boolean; adminGroups: string[] }>(`${this.baseUrl}/auth/admin-status`, {
       withCredentials: true,
     });
+  }
+
+  getApplicationVisibility(): Observable<LauncherApplication[]> {
+    return this.http.get<LauncherApplication[]>(`${this.baseUrl}/admin/applications`, { withCredentials: true });
+  }
+
+  saveApplicationVisibility(visibleClientIds: string[]): Observable<void> {
+    return this.http
+      .put<void>(`${this.baseUrl}/admin/applications`, { visibleClientIds }, { withCredentials: true })
+      .pipe(tap(() => this.cacheService.invalidate(API_CACHE_KEYS.APPLICATIONS)));
   }
 
   getApplications(): Observable<Application[]> {

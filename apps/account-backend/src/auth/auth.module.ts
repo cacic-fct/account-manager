@@ -1,3 +1,5 @@
+import { ApplicationVisibilityController } from './application-visibility.controller';
+import { ApplicationVisibilityService } from './services/application-visibility.service';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
@@ -27,8 +29,9 @@ import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [ConfigModule, CsrfModule, JwtModule, RedisModule, BullModule.registerQueue({ name: ACCOUNT_MERGE_QUEUE })],
-  controllers: [AuthController, AccountLinkingController, AdminAccountMergeController],
+  controllers: [AuthController, ApplicationVisibilityController, AccountLinkingController, AdminAccountMergeController],
   providers: [
+    ApplicationVisibilityService,
     KeycloakService,
     UserService,
     UserSchemaReconciliationService,

@@ -43,6 +43,25 @@ describe('Keycloak Admin REST contracts (e2e)', () => {
     );
   });
 
+  it('preserves direct, group and parent composite paths for the same student', async () => {
+    const groups = await service.getUserGroupMemberships(studentId);
+    const origins = await service.getRoleOrigins({ userId: studentId, groups });
+    expect(origins['cacic-account-manager:access']).toEqual(
+      expect.arrayContaining([
+        { rootPermission: 'cacic-account-manager:access' },
+        expect.objectContaining({ groupPath: '/student-entities/cacic' }),
+      ]),
+    );
+    await expect(service.getUserClientRoles(studentId, 'cacic-voto')).resolves.toContain('poll#read');
+    expect(origins['cacic-voto:poll#read']).toContainEqual(
+      expect.objectContaining({
+        membershipPath: '/student-entities/cacic',
+        groupPath: '/student-entities',
+        composite: 'observer',
+      }),
+    );
+  });
+
   it('updates attributes without re-enabling a disabled user or losing unrelated attributes', async () => {
     const before = await service.getUserBasicInfo(externalId);
     if (!before) throw new Error('Missing external test user');

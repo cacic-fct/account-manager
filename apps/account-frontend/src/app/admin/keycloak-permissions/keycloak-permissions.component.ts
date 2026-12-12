@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AccountNavbarComponent } from '../../shared/components/account-navbar/account-navbar.component';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import {
   KeycloakPermissionDefinition,
@@ -12,7 +14,6 @@ import {
   PermissionGroupRoleGrant,
 } from '@cacic/shared-types';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
@@ -24,17 +25,19 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
-import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { ApiService } from '../../shared/services/api.service';
+import {
+  EffectivePermissionsComponent,
+  directRemovalNotice,
+} from '../../shared/components/effective-permissions.component';
 import { ConfirmationDialogComponent } from '../../shared/components/confirmation-dialog.component';
+import { formatPermissionPeriod } from '../../shared/utils/permission-period';
 import { getApiErrorMessage } from '../../shared/utils/api-error-message';
 import {
   activeGroupPermissions,
   availableDirectPermissions,
-  formatMembership,
-  formatValidity,
   getGroupLabel,
   getPermissionClientLabel,
   getPermissionLabel,
@@ -52,10 +55,12 @@ type PermissionBatchApplyResult = {
 @Component({
   selector: 'app-permissions',
   imports: [
+    EffectivePermissionsComponent,
     RouterLink,
+    AccountNavbarComponent,
+    MatProgressBar,
     ReactiveFormsModule,
     MatButtonModule,
-    MatCardModule,
     MatCheckboxModule,
     MatChipsModule,
     MatDividerModule,
@@ -65,7 +70,6 @@ type PermissionBatchApplyResult = {
     MatProgressSpinnerModule,
     MatSelectModule,
     MatTabsModule,
-    MatToolbarModule,
     MatTooltipModule,
     KeycloakPermissionsPersonPickerComponent,
   ],
@@ -79,10 +83,12 @@ export class PermissionsComponent implements OnInit {
   private formBuilder = inject(FormBuilder);
   private snackBar = inject(MatSnackBar);
   private userAccessRequestId = 0;
+  private groupRequestId = 0;
 
   protected catalog = signal<KeycloakPermissionDefinition[]>([]);
   protected groups = signal<PermissionGroupDefinition[]>([]);
   protected selectedGroupKey = signal<PermissionGroupKey | null>(null);
+  protected groupAccess = signal<KeycloakPermissionLiveAccess | null>(null);
   protected groupRoleGrants = signal<PermissionGroupRoleGrant[]>([]);
   protected groupMemberships = signal<PermissionGroupMembership[]>([]);
   protected groupUsers = signal<KeycloakPermissionUser[]>([]);
@@ -147,7 +153,7 @@ export class PermissionsComponent implements OnInit {
     return this.groups().find((group) => group.key === selectedKey) ?? null;
   });
 
-  protected selectedGroupPermissions = computed(() => activeGroupPermissions(this.groupRoleGrants()));
+  protected readonly formatPeriod = formatPermissionPeriod;
 
   protected batchApplyUsers = computed(() => {
     const users = this.selectedUsers();
@@ -187,6 +193,7 @@ export class PermissionsComponent implements OnInit {
     }
 
     this.selectedGroupKey.set(groupKey);
+    this.groupAccess.set(null);
     this.groupRoleGrants.set([]);
     this.groupMemberships.set([]);
     this.groupLoadError.set(null);
@@ -300,14 +307,15 @@ export class PermissionsComponent implements OnInit {
     const groupKey = group.key;
     this.savingGroupRoles.set(true);
     this.apiService.updatePermissionGroupRoleGrants(groupKey, { permissions }).subscribe({
-      next: (grants) => {
+      next: () => {
+        const user = this.selectedUser();
+        if (user) this.loadUserAccess(user.id);
         if (this.selectedGroupKey() !== groupKey) {
           this.savingGroupRoles.set(false);
           return;
         }
 
-        this.groupRoleGrants.set(grants);
-        this.groupRolesForm.controls.permissions.setValue(this.getSelectedGroupRolePermissions(groupKey, grants));
+        this.loadGroup(groupKey);
         this.snackBar.open('Permissões do grupo salvas.', 'Fechar', {
           duration: 4000,
         });
@@ -466,7 +474,9 @@ export class PermissionsComponent implements OnInit {
       width: '460px',
       data: {
         title: 'Remover permissão',
-        message: `Remover ${this.getPermissionLabel(grant.permission)} de ${grant.userDisplayName || grant.userEmail || grant.userId}?`,
+        message:
+          `Remover ${this.getPermissionLabel(grant.permission)} de ${grant.userDisplayName || grant.userEmail || grant.userId}?` +
+          directRemovalNotice(this.liveAccess(), grant.permission),
         confirmText: 'Remover',
         cancelText: 'Cancelar',
       },
@@ -543,10 +553,6 @@ export class PermissionsComponent implements OnInit {
     }
   }
 
-  protected isGroupPermissionSelected(permission: string): boolean {
-    return this.selectedGroupPermissions().has(permission);
-  }
-
   protected getPermissionLabel(permission: string): string {
     return getPermissionLabel(this.catalog(), permission);
   }
@@ -561,14 +567,6 @@ export class PermissionsComponent implements OnInit {
 
   protected getStatusLabel(status: string): string {
     return getStatusLabel(status);
-  }
-
-  protected formatValidity(item: { validFrom?: string | null; validUntil?: string | null }): string {
-    return formatValidity(item);
-  }
-
-  protected formatMembership(membership: PermissionGroupMembership): string {
-    return formatMembership(membership);
   }
 
   private loadCatalog(): void {
@@ -601,24 +599,28 @@ export class PermissionsComponent implements OnInit {
   }
 
   private loadGroup(groupKey: PermissionGroupKey): void {
+    if (this.selectedGroupKey() !== groupKey) return;
+    const requestId = ++this.groupRequestId;
     this.loadingGroup.set(true);
     this.groupLoadError.set(null);
     forkJoin({
+      access: this.apiService.getPermissionGroupLiveAccess(groupKey).pipe(catchError(() => of(null))),
       roleGrants: this.apiService.getPermissionGroupRoleGrants(groupKey),
       memberships: this.apiService.getPermissionGroupMemberships(groupKey),
     }).subscribe({
-      next: ({ roleGrants, memberships }) => {
-        if (this.selectedGroupKey() !== groupKey) {
+      next: ({ roleGrants, memberships, access }) => {
+        if (this.selectedGroupKey() !== groupKey || requestId !== this.groupRequestId) {
           return;
         }
 
+        this.groupAccess.set(access);
         this.groupRoleGrants.set(roleGrants);
         this.groupMemberships.set(memberships);
         this.groupRolesForm.controls.permissions.setValue(this.getSelectedGroupRolePermissions(groupKey, roleGrants));
         this.loadingGroup.set(false);
       },
       error: (error: unknown) => {
-        if (this.selectedGroupKey() !== groupKey) {
+        if (this.selectedGroupKey() !== groupKey || requestId !== this.groupRequestId) {
           return;
         }
 
@@ -828,9 +830,7 @@ export class PermissionsComponent implements OnInit {
     groupKey: PermissionGroupKey,
     roleGrants: PermissionGroupRoleGrant[],
   ): string[] {
-    return roleGrants
-      .filter((grant) => grant.groupKey === groupKey && grant.status !== 'expired')
-      .map((grant) => grant.permission);
+    return [...activeGroupPermissions(roleGrants.filter((grant) => grant.groupKey === groupKey))];
   }
 
   private updateOptionalEndDateControl(control: FormControl<string>, indefinite: boolean): void {

@@ -337,7 +337,7 @@ export class KeycloakPermissionsMembershipsService {
   private async listActiveGroupPermissions(groupKey: PermissionGroupKey): Promise<string[]> {
     const now = new Date();
     const group = getPermissionGroupDefinition(groupKey);
-    const [dbGrants, keycloakPermissions] = await Promise.all([
+    const [dbGrants, effective] = await Promise.all([
       this.prisma.keycloakGroupPermissionGrant.findMany({
         where: {
           groupKey,
@@ -346,13 +346,13 @@ export class KeycloakPermissionsMembershipsService {
         },
         select: GROUP_ROLE_GRANT_SELECT,
       }),
-      this.catalog.listKeycloakGroupPermissions(group),
+      this.catalog.getGroupLiveAccess(group),
     ]);
 
     return [
       ...new Set([
         ...dbGrants.filter((grant) => isGroupRoleGrantActive(grant, now)).map((grant) => grant.permission),
-        ...keycloakPermissions.map((permission) => permission.permission),
+        ...effective.permissions,
       ]),
     ];
   }

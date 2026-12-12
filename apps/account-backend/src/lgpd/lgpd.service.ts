@@ -3,11 +3,10 @@
  *
  * SECURITY MEASURES:
  * 1. All endpoints require authentication via session
- * 2. Database queries filter by userId to prevent cross-user access
- * 3. Additional validation ensures request ownership matches session user
- * 4. File access is restricted to completed requests owned by the user
- * 5. Files expire after 7 days and are automatically cleaned up
- * 6. Rate limiting prevents abuse (1 request per 24 hours)
+ * 2. Personal downloads require ownership and completed status.
+ * 3. Administrative downloads require separate permission and an admin-initiated export.
+ * 4. Files expire after 7 days and are automatically cleaned up.
+ * 5. The 24-hour cooldown applies only to personal requests.
  *
  * COMPLIANCE:
  * - Implements LGPD Article 18 (Right to data portability)
@@ -54,6 +53,7 @@ interface LgpdCollectionResult {
   data: Record<string, unknown>;
   mandatoryErrors: string[];
   optionalWarnings: string[];
+  externalErrors: string[];
 }
 
 class LgpdCollectionError extends Error {
@@ -90,6 +90,7 @@ export class LgpdService {
     const existingRequest = await this.prisma.lgpdRequest.findFirst({
       where: {
         userId,
+        initiatedByAdmin: false,
         OR: [{ status: 'pending' }, { status: 'processing' }, { createdAt: { gt: oneDayAgo } }],
       },
       orderBy: { createdAt: 'desc' },
@@ -101,10 +102,33 @@ export class LgpdService {
       );
     }
 
+    return this.enqueueExport(userId, email, false);
+  }
+
+  async createAdminRequest(email: string): Promise<LgpdRequestDto> {
+    const user = await this.keycloakService.findUserByEmail(email);
+    if (!user?.id || !user.email || user.email.toLowerCase() !== email.trim().toLowerCase()) {
+      throw new NotFoundException('Conta não encontrada.');
+    }
+
+    return this.enqueueExport(user.id, user.email, true);
+  }
+
+  async getAdminRequests() {
+    await this.expireStaleActiveRequests();
+    return this.prisma.lgpdRequest.findMany({
+      where: { initiatedByAdmin: true },
+      select: { id: true, email: true, status: true, createdAt: true, expiresAt: true, incomplete: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  private async enqueueExport(userId: string, email: string, initiatedByAdmin: boolean): Promise<LgpdRequestDto> {
     const saved = await this.prisma.lgpdRequest.create({
       data: {
         userId,
         email,
+        initiatedByAdmin,
         status: 'pending',
       },
     });
@@ -154,7 +178,6 @@ export class LgpdService {
     const requests = await this.prisma.lgpdRequest.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      take: 10,
     });
 
     return requests.map((request) => this.toListDto(request));
@@ -171,6 +194,18 @@ export class LgpdService {
 
     this.validateUserOwnership(request.userId, userId);
 
+    return this.openArchive(request);
+  }
+
+  async downloadAdminFile(id: string) {
+    const request = await this.prisma.lgpdRequest.findFirst({
+      where: { id, initiatedByAdmin: true, status: 'completed' },
+    });
+    if (!request) throw new NotFoundException('Cópia indisponível.');
+    return this.openArchive(request);
+  }
+
+  private async openArchive(request: LgpdRequest) {
     if (request.expiresAt && new Date() > request.expiresAt) {
       throw new BadRequestException('O link para download expirou');
     }
@@ -227,13 +262,14 @@ export class LgpdService {
 
     try {
       const collection = await this.collectUserData(request.userId);
+      if (!request.initiatedByAdmin) {
+        collection.mandatoryErrors.push(...collection.externalErrors);
+      }
       if (collection.mandatoryErrors.length > 0) {
         throw new LgpdCollectionError(collection.mandatoryErrors);
       }
 
-      if (collection.optionalWarnings.length > 0) {
-        collection.data.erros_coleta_opcionais = collection.optionalWarnings;
-      }
+      const incomplete = collection.externalErrors.length > 0 || collection.optionalWarnings.length > 0;
 
       const { s3Key, fileName, fileSize } = await this.createAndUploadZipFile(
         requestId,
@@ -248,6 +284,7 @@ export class LgpdService {
         where: { id: requestId, status: 'processing', s3Key },
         data: {
           status: 'completed',
+          incomplete,
           s3Key,
           fileName,
           fileSize,
@@ -418,17 +455,11 @@ export class LgpdService {
     } catch (error) {
       this.logger.error('Error collecting Discord links data', error);
       optionalWarnings.push('contas_discord_vinculadas');
-      data.contas_discord_vinculadas = {
-        erro: 'Erro ao coletar dados de contas Discord',
-        detalhes: 'Não foi possível coletar esses dados durante a geração do arquivo.',
-      };
     }
 
     const external = await this.collectExternalData(userId, userProfile?.email || '');
     Object.assign(data, external.data);
-    mandatoryErrors.push(...external.errors);
-
-    return { data, mandatoryErrors, optionalWarnings };
+    return { data, mandatoryErrors, optionalWarnings, externalErrors: external.errors };
   }
 
   private async collectExternalData(
@@ -450,11 +481,6 @@ export class LgpdService {
           });
         } catch (error) {
           this.logger.error(`Error collecting external LGPD data from ${backend.name}`, error);
-          externalData[category] = {
-            erro: `Erro ao coletar dados de ${backend.name}`,
-            detalhes: 'Não foi possível coletar esses dados durante a geração do arquivo.',
-            data_erro: new Date().toISOString(),
-          };
           errors.push(category);
         }
       }),
@@ -1594,6 +1620,8 @@ export class LgpdService {
   private toDto(request: LgpdRequest): LgpdRequestDto {
     return {
       id: request.id,
+      initiatedByAdmin: request.initiatedByAdmin,
+      incomplete: request.incomplete,
       userId: request.userId,
       email: request.email,
       status: request.status,
@@ -1610,6 +1638,8 @@ export class LgpdService {
   private toListDto(request: LgpdRequest): LgpdRequestListDto {
     return {
       id: request.id,
+      initiatedByAdmin: request.initiatedByAdmin,
+      incomplete: request.incomplete,
       status: request.status,
       createdAt: request.createdAt,
       downloadedAt: request.downloadedAt ?? undefined,

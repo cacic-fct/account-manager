@@ -6,6 +6,7 @@ import {
   isKeycloakBackedPermission,
   isKeycloakBackedRoleName,
   isPermissionGroupKey,
+  PERMISSION_GROUP_CATALOG,
   parseKeycloakPermissionId,
 } from '@cacic/shared-types';
 import { Injectable } from '@nestjs/common';
@@ -184,102 +185,73 @@ export class AccountPermissionService {
         }
       }),
     );
-    const liveRolesByClient = new Map(results.map(({ clientId, roles }) => [clientId, new Set(roles)]));
     const livePermissions = results.flatMap(({ clientId, roles }) =>
       roles.filter((role) => rolesByClient.get(clientId)?.has(role)).map((role) => `${clientId}:${role}`),
     );
     if (livePermissions.length === 0) {
       return false;
     }
-    const excludedPermissions = await this.getInactiveManagedPermissions(userId, liveRolesByClient, now);
-    return livePermissions.some((permission) => !excludedPermissions.has(permission));
+    return this.hasValidSource(userId, livePermissions, now);
   }
 
-  private async getInactiveManagedPermissions(
-    userId: string,
-    rolesByClient: ReadonlyMap<string, ReadonlySet<string>>,
-    now: Date,
-  ): Promise<Set<string>> {
-    // A stale Keycloak mapping must not bypass a local validity window before reconciliation runs.
-    const [inactiveGrants, memberships] = await Promise.all([
+  private async hasValidSource(userId: string, permissions: string[], now: Date): Promise<boolean> {
+    // A composite can span clients. Check validity at the mapping that supplied the role.
+    const window = { deletedAt: true, validFrom: true, validUntil: true, permission: true } as const;
+    const membershipWindow = { deletedAt: true, mandateStart: true, mandateEnd: true } as const;
+    const [direct, memberships, groupGrants] = await Promise.all([
       this.prisma.keycloakPermissionGrant.findMany({
-        where: {
-          userId,
-          clientId: { in: [...rolesByClient.keys()] },
-          OR: [
-            { deletedAt: { not: null } },
-            { validFrom: { gt: now } },
-            { validUntil: { lte: now } },
-            {
-              studentEntityMembership: {
-                is: {
-                  OR: [{ deletedAt: { not: null } }, { mandateStart: { gt: now } }, { mandateEnd: { lte: now } }],
-                },
-              },
-            },
-          ],
-        },
-        select: { permission: true },
+        where: { userId },
+        select: { ...window, studentEntityMembership: { select: membershipWindow } },
       }),
       this.prisma.studentEntityMembership.findMany({
         where: { userId },
-        select: { entity: true, deletedAt: true, mandateStart: true, mandateEnd: true },
+        select: { entity: true, ...membershipWindow },
+      }),
+      this.prisma.keycloakGroupPermissionGrant.findMany({
+        where: { groupKey: { in: PERMISSION_GROUP_CATALOG.map((group) => group.key) } },
+        select: { ...window, keycloakGroupId: true },
       }),
     ]);
-    const groupKeys = memberships.map((membership) => membership.entity).filter(isPermissionGroupKey);
-    const inactiveGroupGrants =
-      groupKeys.length > 0
-        ? await this.prisma.keycloakGroupPermissionGrant.findMany({
-            where: {
-              groupKey: { in: groupKeys },
-              clientId: { in: [...rolesByClient.keys()] },
-              OR: [{ deletedAt: { not: null } }, { validFrom: { gt: now } }, { validUntil: { lte: now } }],
-            },
-            select: { permission: true },
-          })
-        : [];
-    const excluded = new Set<string>();
-    for (const grant of [...inactiveGrants, ...inactiveGroupGrants]) {
-      const parsed = parseKeycloakPermissionId(grant.permission);
-      const liveRoles = parsed ? rolesByClient.get(parsed.clientId) : undefined;
-      if (parsed && liveRoles?.has(parsed.roleName)) {
-        // A stale composite may provide any expanded role in this client. Fail closed until it is removed.
-        liveRoles.forEach((role) => excluded.add(`${parsed.clientId}:${role}`));
-      }
-    }
-    const activeGroupKeys = new Set(
-      memberships
-        .filter(
-          (membership) =>
-            !membership.deletedAt &&
-            membership.mandateStart <= now &&
-            (!membership.mandateEnd || membership.mandateEnd > now),
-        )
-        .map((membership) => membership.entity),
+
+    const activeMembership = (membership: { deletedAt: Date | null; mandateStart: Date; mandateEnd: Date | null }) =>
+      !membership.deletedAt &&
+      membership.mandateStart <= now &&
+      (!membership.mandateEnd || membership.mandateEnd > now);
+    const activeGrant = (grant: { deletedAt: Date | null; validFrom: Date | null; validUntil: Date | null }) =>
+      !grant.deletedAt && (!grant.validFrom || grant.validFrom <= now) && (!grant.validUntil || grant.validUntil > now);
+
+    // A newer active record supersedes historical revocations of the same mapping.
+    const inactiveDirect = inactiveKeys(
+      direct,
+      (grant) => grant.permission,
+      (grant) =>
+        activeGrant(grant) && (!grant.studentEntityMembership || activeMembership(grant.studentEntityMembership)),
     );
-    const inactiveGroupIds = new Set<string>();
-    for (const membership of memberships) {
-      if (!isPermissionGroupKey(membership.entity) || activeGroupKeys.has(membership.entity)) {
-        continue;
-      }
-      const inactive =
-        membership.deletedAt ||
-        membership.mandateStart > now ||
-        (membership.mandateEnd && membership.mandateEnd <= now);
-      if (inactive) {
-        const group = getPermissionGroupDefinition(membership.entity);
-        group.keycloakGroupIdPath.split('/').forEach((groupId) => inactiveGroupIds.add(groupId));
-      }
-    }
-    await Promise.all(
-      [...inactiveGroupIds].flatMap((groupId) =>
-        [...rolesByClient.keys()].map(async (clientId) => {
-          const roles = await this.keycloakService.getGroupClientRoles(groupId, clientId, { effective: true });
-          roles.forEach((role) => excluded.add(`${clientId}:${role}`));
-        }),
-      ),
+    const inactiveMemberships = inactiveKeys(
+      memberships.filter((membership) => isPermissionGroupKey(membership.entity)),
+      (membership) => membership.entity,
+      activeMembership,
     );
-    return excluded;
+    const inactiveIds = new Set<string>();
+    for (const key of inactiveMemberships) {
+      if (isPermissionGroupKey(key)) inactiveIds.add(getPermissionGroupDefinition(key).keycloakGroupId);
+    }
+    const inactiveGroups = inactiveKeys(
+      groupGrants,
+      (grant) => grant.keycloakGroupId + ':' + grant.permission,
+      activeGrant,
+    );
+    if (!inactiveDirect.size && !inactiveGroups.size && !inactiveIds.size) return true;
+
+    const groups = await this.keycloakService.getUserGroupMemberships(userId);
+    const origins = await this.keycloakService.getRoleOrigins({ userId, groups });
+    return permissions.some((permission) =>
+      origins[permission]?.some(({ membershipId, groupId, rootPermission }) => {
+        if (membershipId && inactiveIds.has(membershipId)) return false;
+        if (!rootPermission) return true; // Realm or unmanaged client composite.
+        return groupId ? !inactiveGroups.has(groupId + ':' + rootPermission) : !inactiveDirect.has(rootPermission);
+      }),
+    );
   }
 
   private async hasKeycloakSuperAdminBootstrapFallbackAccess(userId: string): Promise<boolean> {
@@ -392,4 +364,12 @@ export class AccountPermissionService {
       return false;
     }
   }
+}
+
+function inactiveKeys<T>(rows: T[], key: (row: T) => string, active: (row: T) => boolean): Set<string> {
+  const inactive = new Set(rows.map(key));
+  for (const row of rows) {
+    if (active(row)) inactive.delete(key(row));
+  }
+  return inactive;
 }

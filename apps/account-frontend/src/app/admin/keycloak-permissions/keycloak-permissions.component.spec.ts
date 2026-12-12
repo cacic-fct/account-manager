@@ -52,6 +52,7 @@ describe('PermissionsComponent', () => {
   let apiService: {
     getKeycloakPermissionCatalog: ReturnType<typeof vi.fn>;
     getPermissionGroupCatalog: ReturnType<typeof vi.fn>;
+    getPermissionGroupLiveAccess: ReturnType<typeof vi.fn>;
     getPermissionGroupRoleGrants: ReturnType<typeof vi.fn>;
     getPermissionGroupMemberships: ReturnType<typeof vi.fn>;
     searchKeycloakPermissionUsers: ReturnType<typeof vi.fn>;
@@ -70,6 +71,14 @@ describe('PermissionsComponent', () => {
     apiService = {
       getKeycloakPermissionCatalog: vi.fn().mockReturnValue(of(mockKeycloakPermissionCatalog)),
       getPermissionGroupCatalog: vi.fn().mockReturnValue(of(mockPermissionGroupCatalog)),
+      getPermissionGroupLiveAccess: vi.fn().mockReturnValue(
+        of({
+          permissions: [],
+          groupKeys: [],
+          origins: {},
+          labels: {},
+        }),
+      ),
       getPermissionGroupRoleGrants: vi.fn((groupKey: PermissionGroupKey) =>
         of(mockPermissionGroupRoleGrants.filter((grant) => grant.groupKey === groupKey)),
       ),
@@ -80,6 +89,12 @@ describe('PermissionsComponent', () => {
       getKeycloakPermissionLiveAccess: vi.fn().mockReturnValue(
         of({
           permissions: [AccountManagerPermission.StudentVerificationReview],
+          origins: {
+            [AccountManagerPermission.StudentVerificationReview]: [
+              { groupId: 'cacic', membershipId: 'cacic', groupPath: '/CACiC' },
+            ],
+          },
+          labels: { [AccountManagerPermission.StudentVerificationReview]: 'Revisar validações estudantis' },
           groupKeys: [PermissionGroupKey.Cacic],
         }),
       ),
@@ -405,6 +420,27 @@ describe('PermissionsComponent', () => {
       AccountManagerPermission.PermissionGrantRead,
     ]);
   });
+  it('keeps parent roles visible and outside the direct group replacement', () => {
+    const component = fixture.componentInstance as PermissionsComponentHarness;
+    const permission = 'cacic-voto:poll#read';
+    apiService.getPermissionGroupRoleGrants.mockReturnValue(of([]));
+    apiService.getPermissionGroupLiveAccess.mockReturnValue(
+      of({
+        permissions: [permission],
+        groupKeys: [],
+        labels: { [permission]: 'Ler votações' },
+        origins: { [permission]: [{ groupId: 'parent', groupPath: '/Entidades' }] },
+      }),
+    );
+    component.selectGroup(PermissionGroupKey.Ejcomp);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Herdada de Entidades');
+    component.saveGroupRoles();
+    expect(apiService.updatePermissionGroupRoleGrants).toHaveBeenCalledWith(PermissionGroupKey.Ejcomp, {
+      permissions: [],
+    });
+  });
+
   it('shows live permissions and managed groups without requiring local grants', async () => {
     const component = fixture.componentInstance as PermissionsComponentHarness;
     apiService.getKeycloakPermissionGrants.mockReturnValue(of([]));
@@ -420,6 +456,7 @@ describe('PermissionsComponent', () => {
     expect(text).toContain('Acesso atual no Keycloak');
     expect(text).toContain('CACiC');
     expect(text).toContain('Revisar validações estudantis');
+    expect(text).toContain('Herdada de CACiC');
   });
 
   it('shows a retry state when live access cannot be read', async () => {

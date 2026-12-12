@@ -45,6 +45,8 @@ enum ExternalNotificationStatus {
 }
 
 model LgpdRequest {
+  initiatedByAdmin Boolean @default(false)
+  incomplete       Boolean @default(false)
   id           String        @id @default(uuid(7)) @db.Uuid
   userId       String
   email        String
@@ -355,4 +357,10 @@ model DiscordServerSettings {
   updatedAt    DateTime @updatedAt
 
   @@map("discord_server_settings")
+}
+
+/// No row means all eligible applications are visible. An empty list hides all.
+model ApplicationVisibility {
+  id               Int      @id
+  visibleClientIds String[]
 }

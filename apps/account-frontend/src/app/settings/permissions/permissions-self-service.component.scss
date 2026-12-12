@@ -1,109 +1,49 @@
-.toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
+@use '../../shared/components/settings-navigation/navigation-page';
 
-.spacer {
-  flex: 1 1 auto;
-}
-
-.page-container {
-  box-sizing: border-box;
-  width: min(var(--app-content-max), 100%);
-  margin: 0 auto;
-  padding: 24px;
-}
-
-.access-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.tool-card {
-  min-width: 0;
-}
-
-.record-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.record-row {
-  display: flex;
-  min-height: 72px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 8px;
-  background: var(--mat-sys-surface);
-}
-
-.record-row span {
-  min-width: 0;
-}
-
-.record-row strong,
-.record-row small {
-  display: block;
+.navigation-page {
+  max-width: 48rem;
   overflow-wrap: anywhere;
 }
-
-.record-row small {
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 0.86rem;
-}
-
-.row-actions {
+.row {
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
-  gap: 10px;
-}
-
-.loading-state,
-.empty-state {
-  display: flex;
-  min-height: 180px;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
+  justify-content: space-between;
   gap: 12px;
+}
+.row > div {
+  min-width: 0;
+}
+button {
+  flex: none;
+}
+section {
+  margin-top: 40px;
+}
+h2 {
+  font: var(--mat-sys-title-large);
+  margin: 0 0 8px;
+}
+section p,
+small {
   color: var(--mat-sys-on-surface-variant);
-  text-align: center;
+  font: var(--mat-sys-body-medium);
+  margin: 0;
 }
-
-.empty-state.compact {
-  min-height: 120px;
+small {
+  display: block;
+  margin-top: 4px;
 }
-
-.empty-state mat-icon {
-  width: 48px;
-  height: 48px;
-  font-size: 48px;
+strong {
+  font: var(--mat-sys-title-small);
 }
-
-@media (max-width: 880px) {
-  .access-grid {
-    grid-template-columns: 1fr;
-  }
+ul {
+  margin: 16px 0 0;
+  padding: 0;
 }
-
-@media (max-width: 600px) {
-  .page-container {
-    padding: 16px;
-  }
-
-  .record-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .row-actions {
-    justify-content: space-between;
-  }
+li {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  padding-block: 16px;
+}
+[role='alert'] {
+  color: var(--mat-sys-error);
 }

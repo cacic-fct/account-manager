@@ -1,23 +1,21 @@
-import { IsString } from 'class-validator';
+import { IsEmail } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-export class CreateLgpdRequestDto {
-  @ApiProperty({
-    description: 'User ID (Keycloak ID)',
-    example: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
-  })
-  @IsString()
-  userId!: string;
-
-  @ApiProperty({
-    description: 'User email address',
-    example: 'joao.silva@unesp.br',
-  })
-  @IsString()
+export class CreateAdminExportDto {
+  @ApiProperty({ description: 'Exact account email', example: 'joao.silva@unesp.br' })
+  @IsEmail()
   email!: string;
 }
 
-export class LgpdRequestDto {
+class ExportFlagsDto {
+  @ApiProperty({ description: 'Created by an administrator', example: true })
+  initiatedByAdmin!: boolean;
+
+  @ApiProperty({ description: 'Archive contains partial results', example: false })
+  incomplete!: boolean;
+}
+
+export class LgpdRequestDto extends ExportFlagsDto {
   @ApiProperty({
     description: 'Unique request identifier',
     example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
@@ -86,7 +84,7 @@ export class LgpdRequestDto {
   expiresAt?: Date;
 }
 
-export class LgpdRequestListDto {
+export class LgpdRequestListDto extends ExportFlagsDto {
   @ApiProperty({
     description: 'Unique request identifier',
     example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',

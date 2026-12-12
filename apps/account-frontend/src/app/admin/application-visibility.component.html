@@ -1,0 +1,45 @@
+<app-account-navbar>
+  <a mat-button routerLink="/admin">Administração</a>
+</app-account-navbar>
+<main class="navigation-page">
+  <header class="page-heading">
+    <h1>Aplicativos visíveis</h1>
+    <p>
+      Escolha os aplicativos do Keycloak que aparecem para todos os usuários. Ocultar um aplicativo mantém as permissões
+      de acesso.
+    </p>
+    <p>Depois de salvar, novos aplicativos só aparecerão quando forem selecionados aqui.</p>
+  </header>
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Carregando aplicativos" />
+  } @else if (apps().length) {
+    <fieldset>
+      <legend>{{ selected().length }} de {{ apps().length }} selecionados</legend>
+      @for (app of apps(); track app.id) {
+        <mat-checkbox [checked]="app.visible" [disabled]="saving()" (change)="toggle(app.id, $event.checked)">
+          {{ app.name }} <span>{{ app.clientId }}</span>
+        </mat-checkbox>
+      }
+    </fieldset>
+    <footer class="page-footer">
+      <button matButton="filled" [disabled]="saving() || saved()" (click)="save()">
+        {{ saving() ? 'Salvando…' : 'Salvar seleção' }}
+      </button>
+      <span role="status">
+        @if (saved()) {
+          Seleção salva.
+        } @else if (!selected().length) {
+          Ao salvar, todos os aplicativos serão ocultados.
+        }
+      </span>
+    </footer>
+  } @else if (!error()) {
+    <p>Nenhum aplicativo disponível no Keycloak.</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    @if (!apps().length) {
+      <button mat-button (click)="load()">Tentar novamente</button>
+    }
+  }
+</main>

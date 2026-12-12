@@ -1,6 +1,6 @@
 import { applyDecorators, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth } from '@nestjs/swagger';
-import { AccountManagerPermission } from '@cacic/shared-types';
+import { ACCOUNT_MANAGER_ADMIN_PERMISSIONS, AccountManagerPermission } from '@cacic/shared-types';
 import { AccountPermissionGuard, RequireAccountPermissions } from './account-permission.guard';
 import { AuthGuard } from './auth.guard';
 import { UniversityValidationGuard } from './university-validation.guard';
@@ -40,19 +40,7 @@ export const Auth = () => applyDecorators(UseGuards(AuthGuard), ApiCookieAuth())
  */
 export const Admin = () =>
   applyDecorators(
-    RequireAccountPermissions([
-      AccountManagerPermission.DiscordManagementRead,
-      AccountManagerPermission.DiscordManagementUpdate,
-      AccountManagerPermission.StudentVerificationRead,
-      AccountManagerPermission.StudentVerificationReview,
-      AccountManagerPermission.StudentVerificationDownload,
-      AccountManagerPermission.AccountDeletionRead,
-      AccountManagerPermission.AccountDeletionUpdate,
-      AccountManagerPermission.PermissionGrantRead,
-      AccountManagerPermission.PermissionGrantAssign,
-      AccountManagerPermission.PermissionGrantRevoke,
-      AccountManagerPermission.PermissionGrantSync,
-    ]),
+    RequireAccountPermissions(ACCOUNT_MANAGER_ADMIN_PERMISSIONS),
     UseGuards(AccountPermissionGuard),
     ApiCookieAuth(),
   );

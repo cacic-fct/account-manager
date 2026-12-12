@@ -31,18 +31,25 @@ describe('Permissions controllers (e2e)', () => {
   let keycloakPermissions: {
     getSelfServiceAccess: jest.Mock;
     getUserLiveAccess: jest.Mock;
+    getGroupLiveAccess: jest.Mock;
     selfRemoveGrant: jest.Mock;
     selfRemoveMembership: jest.Mock;
     updatePermissionGroupRoleGrants: jest.Mock;
   };
 
+  const liveAccess = {
+    permissions: [AccountManagerPermission.PermissionGrantRead],
+    groupKeys: [PermissionGroupKey.Cacic],
+    labels: { [AccountManagerPermission.PermissionGrantRead]: 'Ler permissões' },
+    origins: { [AccountManagerPermission.PermissionGrantRead]: [{ groupPath: '/Entidades estudantis/CACiC' }] },
+  };
+
   beforeAll(async () => {
     keycloakPermissions = {
-      getUserLiveAccess: jest.fn().mockResolvedValue({
-        permissions: [AccountManagerPermission.PermissionGrantRead],
-        groupKeys: [PermissionGroupKey.Cacic],
-      }),
+      getGroupLiveAccess: jest.fn().mockResolvedValue({ ...liveAccess, groupKeys: [] }),
+      getUserLiveAccess: jest.fn().mockResolvedValue(liveAccess),
       getSelfServiceAccess: jest.fn().mockResolvedValue({
+        liveAccess,
         memberships: [
           {
             id: 'membership-1',
@@ -137,14 +144,19 @@ describe('Permissions controllers (e2e)', () => {
     await app.close();
   });
 
+  it('returns effective group roles separately from the editable grants', async () => {
+    await request(app.getHttpServer())
+      .get('/api/admin/permissions/groups/CACIC/live-access')
+      .expect(200)
+      .expect({ ...liveAccess, groupKeys: [] });
+    expect(keycloakPermissions.getGroupLiveAccess).toHaveBeenCalledWith(PermissionGroupKey.Cacic);
+  });
+
   it('returns live access for the requested Keycloak user', async () => {
     await request(app.getHttpServer())
       .get('/api/admin/permissions/users/user-2/live-access')
       .expect(200)
-      .expect({
-        permissions: [AccountManagerPermission.PermissionGrantRead],
-        groupKeys: [PermissionGroupKey.Cacic],
-      });
+      .expect(liveAccess);
     expect(keycloakPermissions.getUserLiveAccess).toHaveBeenCalledWith('user-2');
   });
 
@@ -152,6 +164,7 @@ describe('Permissions controllers (e2e)', () => {
     const response = await request(app.getHttpServer()).get('/api/permissions/me').expect(200);
     const body = response.body as PermissionSelfServiceAccess;
 
+    expect(body.liveAccess).toEqual(liveAccess);
     expect(body.memberships).toHaveLength(1);
     expect(body.grants).toHaveLength(1);
     expect(keycloakPermissions.getSelfServiceAccess).toHaveBeenCalledWith('user-1');

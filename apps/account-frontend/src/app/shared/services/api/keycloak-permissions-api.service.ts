@@ -37,6 +37,13 @@ export class KeycloakPermissionsApiService {
     });
   }
 
+  getPermissionGroupLiveAccess(groupKey: PermissionGroupKey): Observable<KeycloakPermissionLiveAccess> {
+    return this.http.get<KeycloakPermissionLiveAccess>(
+      `${this.baseUrl}/admin/permissions/groups/${encodeURIComponent(groupKey)}/live-access`,
+      { withCredentials: true },
+    );
+  }
+
   getPermissionGroupRoleGrants(groupKey: PermissionGroupKey): Observable<PermissionGroupRoleGrant[]> {
     const encodedGroupKey = encodeURIComponent(groupKey);
 

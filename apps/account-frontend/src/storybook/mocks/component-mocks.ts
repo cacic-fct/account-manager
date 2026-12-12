@@ -45,6 +45,7 @@ const accountManagerRoleLabels: Record<string, string> = {
   access: 'Acesso',
   'super-admin': 'Super Admin',
   'discord-management#read': 'Ler Discord',
+  'application-visibility#update': 'Gerenciar aplicativos visíveis',
   'discord-management#update': 'Gerenciar Discord',
   'student-verification#read': 'Ler validações estudantis',
   'student-verification#review': 'Revisar validações estudantis',

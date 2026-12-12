@@ -1,4 +1,16 @@
+export interface LgpdExportAccess {
+  canRead: boolean;
+  canCreate: boolean;
+  canDownload: boolean;
+}
+
+export interface AdminLgpdRequest extends LgpdRequest {
+  email: string;
+}
+
 export interface LgpdRequest {
+  initiatedByAdmin?: boolean;
+  incomplete?: boolean;
   id: string;
   status: 'pending' | 'processing' | 'completed' | 'failed';
   createdAt: Date;

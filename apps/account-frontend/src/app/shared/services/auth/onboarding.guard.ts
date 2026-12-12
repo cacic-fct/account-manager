@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { CanActivate, ActivatedRouteSnapshot, RouterStateSnapshot, Router } from '@angular/router';
+import { CanActivate, ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { map, catchError, switchMap } from 'rxjs/operators';
 import { AuthService } from './auth.service';
@@ -10,7 +10,6 @@ import { LoggerService } from '../logger.service';
 @Service()
 export class OnboardingGuard implements CanActivate {
   private authService = inject(AuthService);
-  private router = inject(Router);
   private routeCache = inject(RouteCacheService);
   private logger = inject(LoggerService);
 
@@ -27,9 +26,9 @@ export class OnboardingGuard implements CanActivate {
 
         return this.routeCache.getUserForRouteGuard(true).pipe(
           map((user: User) => {
-            // Update auth service with user data
+            // The page also handles completed profiles so it can consume a pending return URL.
             this.authService.updateCurrentUser(user);
-            return this.handleOnboardingAccessSync(user, isAuthenticated);
+            return true;
           }),
           catchError((error) => {
             this.logger.error('Onboarding guard could not verify current user', error, {
@@ -48,28 +47,5 @@ export class OnboardingGuard implements CanActivate {
         return of(false);
       }),
     );
-  }
-
-  private handleOnboardingAccessSync(user: User, isAuthenticated: boolean): boolean {
-    const isOnboarded = user.isOnboarded;
-
-    this.logger.debug('Onboarding guard evaluated current user', {
-      operation: 'route-guard',
-      isAuthenticated,
-      isOnboarded,
-    });
-
-    // If user is already onboarded, redirect to applications
-    if (isOnboarded) {
-      this.logger.info('Onboarding guard redirecting onboarded user', { operation: 'route-guard' });
-      setTimeout(() => {
-        this.router.navigateByUrl('/applications');
-      }, 0);
-      return false;
-    }
-
-    // User is authenticated but not onboarded, allow access to onboarding
-    this.logger.debug('Onboarding guard allowing onboarding route', { operation: 'route-guard' });
-    return true;
   }
 }

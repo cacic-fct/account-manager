@@ -61,18 +61,21 @@ export class LgpdComponent implements OnInit {
   protected readonly orderedRequests = computed(() =>
     [...this.requests()].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
   );
+  private readonly personalRequests = computed(() =>
+    this.orderedRequests().filter((request) => !request.initiatedByAdmin),
+  );
   protected readonly activeRequest = computed(() =>
-    this.requests().some((request) => request.status === 'pending' || request.status === 'processing'),
+    this.personalRequests().some((request) => request.status === 'pending' || request.status === 'processing'),
   );
   protected readonly nextRequestAt = computed(() => {
-    const latest = this.orderedRequests()[0];
+    const latest = this.personalRequests()[0];
     return latest ? new Date(new Date(latest.createdAt).getTime() + 24 * 60 * 60 * 1000) : null;
   });
 
   protected readonly canCreateNewRequest = computed(() => {
     const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
 
-    return !this.requests().some((request) => {
+    return !this.personalRequests().some((request) => {
       const createdAt = new Date(request.createdAt).getTime();
 
       return createdAt > oneDayAgo || request.status === 'pending' || request.status === 'processing';
@@ -80,33 +83,7 @@ export class LgpdComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadRequests();
-  }
-
-  protected loadRequests(): void {
-    this.isLoading.set(true);
-    this.hasLoadError.set(false);
-    this.loadErrorMessage.set('');
-    this.apiService.getLgpdRequests().subscribe({
-      next: (requests) => {
-        this.requests.set(requests);
-        this.isLoading.set(false);
-      },
-      error: (error) => {
-        this.hasLoadError.set(true);
-        this.loadErrorMessage.set(
-          getApiErrorMessage(
-            error,
-            'Não foi possível carregar suas solicitações de dados. Atualize a lista para tentar novamente.',
-          ),
-        );
-        this.snackBar.open(this.loadErrorMessage(), 'Fechar', {
-          duration: 5000,
-          panelClass: ['error-snackbar'],
-        });
-        this.isLoading.set(false);
-      },
-    });
+    this.refreshRequests();
   }
 
   protected refreshRequests(): void {
@@ -119,17 +96,11 @@ export class LgpdComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: (error) => {
+        console.error('LGPD', error);
         this.hasLoadError.set(true);
         this.loadErrorMessage.set(
-          getApiErrorMessage(
-            error,
-            'Não foi possível atualizar suas solicitações de dados. Tente novamente em alguns instantes.',
-          ),
+          'Não foi possível carregar suas solicitações de dados. Atualize a lista para tentar novamente.',
         );
-        this.snackBar.open(this.loadErrorMessage(), 'Fechar', {
-          duration: 5000,
-          panelClass: ['error-snackbar'],
-        });
         this.isLoading.set(false);
       },
     });
@@ -156,14 +127,13 @@ export class LgpdComponent implements OnInit {
           duration: 8000,
           panelClass: ['success-snackbar'],
         });
-        this.loadRequests(); // Reload to show the new request
+        this.refreshRequests(); // Reload to show the new request
         this.isCreatingRequest.set(false);
       },
       error: (error) => {
-        const errorMessage = getApiErrorMessage(
-          error,
-          'Não foi possível solicitar a cópia dos seus dados. Atualize a lista para ver se o pedido foi registrado.',
-        );
+        console.error('LGPD', error);
+        const errorMessage =
+          'Não foi possível solicitar a cópia dos seus dados. Atualize a lista para ver se o pedido foi registrado.';
 
         this.snackBar.open(errorMessage, 'Fechar', {
           duration: 8000,

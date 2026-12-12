@@ -58,6 +58,12 @@
               }}</mat-icon>
               <div class="request-detail">
                 <h3>{{ isExpired(request) ? 'Download expirado' : getStatusLabel(request.status) }}</h3>
+                @if (request.initiatedByAdmin) {
+                  <p>Solicitação iniciada pela administração.</p>
+                }
+                @if (request.incomplete) {
+                  <p><strong>Cópia incompleta.</strong> Alguns dados não estão disponíveis.</p>
+                }
                 <p>Solicitado em {{ request.createdAt | dateFns: 'Pp' }}</p>
                 @if (canDownload(request)) {
                   <p>

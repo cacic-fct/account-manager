@@ -28,7 +28,7 @@ describe('OnboardingComponent profile initialization', () => {
     updatedAt: new Date(),
   };
 
-  async function createOnboarding() {
+  async function createOnboarding(alreadyOnboarded = false) {
     const currentUser = signal(cachedUser);
     const userResponse = new Subject<User>();
     const authLoaded = new BehaviorSubject(true);
@@ -44,7 +44,8 @@ describe('OnboardingComponent profile initialization', () => {
             currentUser,
             isDoneLoading$: authLoaded,
             isAuthenticated: () => true,
-            isOnboarded: () => false,
+            isOnboarded: () => alreadyOnboarded,
+            refreshAuthStatus: vi.fn(),
             updateCurrentUser: (user: User) => currentUser.set(user),
           },
         },
@@ -52,6 +53,7 @@ describe('OnboardingComponent profile initialization', () => {
           provide: ApiService,
           useValue: {
             getCurrentUser,
+            consumePostOnboardingRedirect: vi.fn(() => of({ redirectUrl: null })),
             checkUnespRoleRequired: () => of({ shouldShowUnespRoleSelection: false }),
           },
         },
@@ -67,6 +69,20 @@ describe('OnboardingComponent profile initialization', () => {
     fixture.detectChanges();
     return { fixture, userResponse, authLoaded, getCurrentUser };
   }
+
+  it('checks for a pending return before falling back when onboarding is already complete', async () => {
+    const { fixture, getCurrentUser } = await createOnboarding(true);
+    await fixture.whenStable();
+    expect(getCurrentUser).not.toHaveBeenCalled();
+    expect(TestBed.inject(ApiService).consumePostOnboardingRedirect).toHaveBeenCalledOnce();
+    expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith('/applications', { replaceUrl: true });
+  });
+
+  it('checks for a pending return after saving the profile', async () => {
+    const { fixture } = await createOnboarding();
+    await fixture.componentInstance.onProfileSaveSuccess({ ...cachedUser, isOnboarded: true });
+    expect(TestBed.inject(ApiService).consumePostOnboardingRedirect).toHaveBeenCalledOnce();
+  });
 
   it('mounts the form with resolved user values and locks after a delayed response', async () => {
     const { fixture, userResponse, authLoaded, getCurrentUser } = await createOnboarding();

@@ -1,0 +1,32 @@
+@use '../shared/components/settings-navigation/navigation-page';
+
+.navigation-page {
+  max-width: 48rem;
+}
+.page-heading p + p {
+  margin-top: 8px;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+legend {
+  font: var(--mat-sys-title-medium);
+  margin-bottom: 12px;
+}
+mat-checkbox {
+  display: block;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+mat-checkbox span {
+  display: block;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+[role='alert'] {
+  color: var(--mat-sys-error);
+}

@@ -17,7 +17,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { Response } from 'express';
 import { pipeline } from 'stream/promises';
 import { LgpdService } from './lgpd.service';
-import { LgpdRequestDto, LgpdRequestListDto } from './dto/lgpd-request.dto';
+import { CreateAdminExportDto, LgpdRequestDto, LgpdRequestListDto } from './dto/lgpd-request.dto';
 import {
   DeleteAccountRequestDto,
   AdminDeleteAccountRequestDto,
@@ -25,7 +25,8 @@ import {
 } from './dto/delete-account.dto';
 import { SessionUser } from '../auth/interfaces/auth.interface';
 import { AccountPermissions, Auth } from '../auth/guards/auth.decorator';
-import { AccountManagerPermission } from '@cacic/shared-types';
+import { AccountPermissionService } from '../auth/services/account-permission.service';
+import { AccountManagerPermission, type LgpdExportAccess } from '@cacic/shared-types';
 import { CsrfGuard, SkipCsrf } from '../auth/csrf/csrf.guard';
 import { CurrentUserGuard } from '../auth/guards/current-user.guard';
 import { createAttachmentContentDisposition } from '../common/utils/content-disposition.util';
@@ -42,7 +43,10 @@ interface AuthSession {
 export class LgpdController {
   private readonly logger = new Logger(LgpdController.name);
 
-  constructor(private readonly lgpdService: LgpdService) {}
+  constructor(
+    private readonly lgpdService: LgpdService,
+    private readonly permissions: AccountPermissionService,
+  ) {}
 
   private getSessionUser(session: AuthSession): SessionUser {
     return session.user!;
@@ -197,8 +201,85 @@ export class LgpdController {
   ): Promise<void> {
     const user = this.getSessionUser(session);
 
+    return this.streamArchive(
+      res,
+      () => this.lgpdService.downloadFile(id, user.keycloakId),
+      () => this.lgpdService.markDownloadDelivered(id, user.keycloakId),
+    );
+  }
+
+  @ApiOperation({ summary: 'Check administrative LGPD export permissions for this session' })
+  @ApiResponse({ status: 200, schema: { example: { canRead: true, canCreate: true, canDownload: false } } })
+  @Auth()
+  @UseGuards(CurrentUserGuard)
+  @SkipCsrf()
+  @Get('admin/export-access')
+  async exportAccess(@Session() session: AuthSession): Promise<LgpdExportAccess> {
+    const { keycloakId } = this.getSessionUser(session);
+    const check = (permission: string) => this.permissions.hasAnyActivePermission(keycloakId, [permission]);
+    const [read, canCreate, canDownload] = await Promise.all([
+      check(AccountManagerPermission.LgpdExportRead),
+      check(AccountManagerPermission.LgpdExportCreate),
+      check(AccountManagerPermission.LgpdExportDownload),
+    ]);
+    return { canRead: read || canCreate || canDownload, canCreate, canDownload };
+  }
+
+  @ApiOperation({ summary: 'List status and expiry of administrator-initiated exports' })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      example: [
+        {
+          id: '019b0034-c930-7000-8000-000000000001',
+          email: 'joao@unesp.br',
+          status: 'completed',
+          incomplete: true,
+          createdAt: '2026-12-12T12:00:00Z',
+          expiresAt: '2026-12-19T12:00:00Z',
+        },
+      ],
+    },
+  })
+  @AccountPermissions([
+    AccountManagerPermission.LgpdExportRead,
+    AccountManagerPermission.LgpdExportCreate,
+    AccountManagerPermission.LgpdExportDownload,
+  ])
+  @SkipCsrf()
+  @Get('admin/exports')
+  getAdminRequests() {
+    return this.lgpdService.getAdminRequests();
+  }
+
+  @ApiOperation({
+    summary: 'Request a data export for an account by email',
+    description: 'Shares the archive with the account owner even if an external backend fails.',
+  })
+  @ApiResponse({ status: 201, type: LgpdRequestDto })
+  @AccountPermissions([AccountManagerPermission.LgpdExportCreate])
+  @UseGuards(CsrfGuard)
+  @Post('admin/exports')
+  createAdminRequest(@Body() body: CreateAdminExportDto) {
+    return this.lgpdService.createAdminRequest(body.email);
+  }
+
+  @ApiOperation({ summary: 'Download an unexpired administrator-initiated export' })
+  @ApiResponse({ status: 200, description: 'ZIP archive', schema: { type: 'string', format: 'binary' } })
+  @AccountPermissions([AccountManagerPermission.LgpdExportDownload])
+  @SkipCsrf()
+  @Get('admin/exports/:id/download')
+  downloadAdminFile(@Param('id', new ParseUUIDPipe({ version: '7' })) id: string, @Res() res: Response) {
+    return this.streamArchive(res, () => this.lgpdService.downloadAdminFile(id));
+  }
+
+  private async streamArchive(
+    res: Response,
+    open: () => ReturnType<LgpdService['downloadFile']>,
+    delivered?: () => Promise<void>,
+  ): Promise<void> {
     try {
-      const { stream, fileName } = await this.lgpdService.downloadFile(id, user.keycloakId);
+      const { stream, fileName } = await open();
 
       // Set appropriate headers for file download
       res.setHeader('Content-Type', 'application/zip');
@@ -209,7 +290,7 @@ export class LgpdController {
       // pipeline closes the source on response aborts and propagates both source and destination
       // errors. downloadedAt is written only after the response has fully flushed.
       await pipeline(stream, res);
-      await this.lgpdService.markDownloadDelivered(id, user.keycloakId);
+      await delivered?.();
     } catch (error) {
       this.logger.error('Error streaming LGPD file', error);
       if (error instanceof HttpException) {

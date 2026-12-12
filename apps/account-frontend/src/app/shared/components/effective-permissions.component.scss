@@ -1,0 +1,59 @@
+:host {
+  display: block;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+section + section {
+  margin-top: 24px;
+}
+h4 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  font: var(--mat-sys-title-small);
+  color: var(--mat-sys-primary);
+}
+dl,
+dd {
+  margin: 0;
+}
+.role {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px 24px;
+  padding-block: 12px;
+}
+.role + .role {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+dt {
+  font: var(--mat-sys-body-large);
+}
+dd {
+  grid-column: 2;
+  display: flex;
+  gap: 8px;
+  padding-block: 2px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+mat-icon {
+  flex: none;
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+small {
+  display: block;
+  margin-top: 4px;
+  font: var(--mat-sys-body-small);
+}
+@container (max-width: 32rem) {
+  .role {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  dd {
+    grid-column: 1;
+  }
+}
