@@ -419,7 +419,7 @@ export class UserService {
       }
 
       this.logger.error('Error updating user profile', error);
-      throw new Error('Failed to update user profile');
+      throw new Error('Failed to update user profile', { cause: error });
     }
   }
 
@@ -506,7 +506,7 @@ export class UserService {
 
       // For other errors (user not found, etc.), log and return a generic error state
       this.logger.error('Error checking onboarding status', error);
-      throw new Error('Unable to verify user onboarding status');
+      throw new Error('Unable to verify user onboarding status', { cause: error });
     }
   }
 
@@ -565,7 +565,7 @@ export class UserService {
       // If update fails, still return the current user profile
       const existingUser = await this.findByKeycloakId(keycloakUser.sub);
       if (!existingUser) {
-        throw new Error('User not found after OAuth update failure');
+        throw new Error('User not found after OAuth update failure', { cause: error });
       }
       return existingUser;
     }
@@ -601,7 +601,9 @@ export class UserService {
       this.logger.log('User data successfully cleared', { userId });
     } catch (error) {
       this.logger.error('Error deleting user data', error);
-      throw new Error(`Failed to delete user data: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(`Failed to delete user data: ${error instanceof Error ? error.message : 'Unknown error'}`, {
+        cause: error,
+      });
     }
   }
 

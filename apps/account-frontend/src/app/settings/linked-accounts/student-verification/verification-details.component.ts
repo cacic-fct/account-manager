@@ -231,7 +231,7 @@ export class StudentVerificationDetailsComponent implements OnInit, OnDestroy {
   }
 
   private handleValidationError(error: string, errorType?: string): void {
-    let title = 'Erro na validação';
+    let title: string;
     let message = error;
 
     switch (errorType) {

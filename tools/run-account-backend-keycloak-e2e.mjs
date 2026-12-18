@@ -85,8 +85,14 @@ async function main() {
   await waitForUrl(`${keycloakUrl}/realms/cacic-sso/.well-known/openid-configuration`, 'test Keycloak');
 
   run(
-    process.platform === 'win32' ? 'bun.cmd' : 'bun',
-    ['run', 'jest', '--config', './test/jest-keycloak-e2e.json', '--runInBand'],
+    process.execPath,
+    [
+      '--experimental-vm-modules',
+      '../../node_modules/jest/bin/jest.js',
+      '--config',
+      './test/jest-keycloak-e2e.json',
+      '--runInBand',
+    ],
     {
       cwd: `${rootDir}/apps/account-backend`,
       env: testEnv,

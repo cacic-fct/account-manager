@@ -35,7 +35,7 @@ export class DocumentValidationService {
       return await this.pdfProcessingService.extractAuthCodeFromPdf(pdfBuffer);
     } catch (error) {
       this.logger.error('Failed to extract auth code from PDF:', error);
-      throw new Error('Código de autenticidade não encontrado no PDF');
+      throw new Error('Código de autenticidade não encontrado no PDF', { cause: error });
     }
   }
 

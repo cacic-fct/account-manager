@@ -6,45 +6,50 @@
   "targets": {
     "test": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^default", "{workspaceRoot}/jest.preset.js"],
       "options": {
         "cwd": "apps/account-backend",
-        "command": "bun run jest --config jest.config.ts",
-        "env": {
-          "...": true,
-          "NODE_OPTIONS": "--experimental-vm-modules"
-        }
+        "command": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest.config.ts"
       }
     },
     "test-watch": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/account-backend",
-        "command": "bun run jest --watch"
+        "command": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest.config.ts --watch"
       }
     },
     "test-cov": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^default", "{workspaceRoot}/jest.preset.js"],
       "options": {
         "cwd": "apps/account-backend",
-        "command": "bun run jest --config jest.config.ts --coverage"
+        "command": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest.config.ts --coverage"
       }
     },
     "test-debug": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/account-backend",
-        "command": "bun exec node --inspect-brk -r tsconfig-paths/register -r ts-node/register ../../node_modules/jest/bin/jest.js --runInBand"
+        "command": "node --experimental-vm-modules --inspect-brk -r tsconfig-paths/register -r ts-node/register ../../node_modules/jest/bin/jest.js --config jest.config.ts --runInBand"
       }
     },
     "e2e": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/account-backend",
-        "command": "bun run jest --config ./test/jest-e2e.json --runInBand"
+        "command": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --runInBand"
       }
     },
     "e2e-keycloak": {
       "executor": "nx:run-commands",
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/tools/run-account-backend-keycloak-e2e.mjs",
+        "{workspaceRoot}/docker/docker-compose.keycloak.test.yml",
+        "{workspaceRoot}/docker/keycloak/**/*"
+      ],
       "options": {
         "command": "bun run e2e:backend:keycloak"
       }

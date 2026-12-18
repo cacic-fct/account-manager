@@ -28,6 +28,7 @@
     },
     "eslint:lint": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^default", "{workspaceRoot}/eslint.config.mjs"],
       "options": {
         "cwd": "apps/account-frontend",
         "command": "bun run eslint \"src/**/*.ts\" \"src/**/*.html\" --no-error-on-unmatched-pattern"

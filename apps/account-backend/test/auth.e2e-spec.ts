@@ -10,6 +10,7 @@ import { CsrfService } from '../src/auth/csrf/csrf.service';
 import { AuthGuard } from '../src/auth/guards/auth.guard';
 import { CurrentUserGuard } from '../src/auth/guards/current-user.guard';
 import { AccountPermissionService } from '../src/auth/services/account-permission.service';
+import { ApplicationVisibilityService } from '../src/auth/services/application-visibility.service';
 import { KeycloakService } from '../src/auth/services/keycloak.service';
 import { UserService } from '../src/auth/services/user.service';
 import { TotpService } from '../src/totp/totp.service';
@@ -136,6 +137,10 @@ describe('Authentication (fast e2e)', () => {
         {
           provide: UserService,
           useValue: createUserServiceFake(),
+        },
+        {
+          provide: ApplicationVisibilityService,
+          useValue: { list: jest.fn().mockResolvedValue([]) },
         },
         {
           provide: AccountPermissionService,

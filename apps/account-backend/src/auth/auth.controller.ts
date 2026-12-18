@@ -273,14 +273,14 @@ export class AuthController {
   ): Promise<{ session: AuthSession; user: SessionUser }> {
     this.logger.debug(`${context} - received Keycloak identity`, { userId: keycloakUser.sub });
 
-    let user = await this.userService.findByKeycloakId(keycloakUser.sub);
-    if (!user) {
-      user = await this.userService.createFromKeycloak(keycloakUser);
+    const existingUser = await this.userService.findByKeycloakId(keycloakUser.sub);
+    if (!existingUser) {
+      await this.userService.createFromKeycloak(keycloakUser);
     } else {
-      user = await this.userService.updateFromKeycloakOAuth(keycloakUser);
+      await this.userService.updateFromKeycloakOAuth(keycloakUser);
     }
 
-    user = await this.userService.findByKeycloakId(keycloakUser.sub);
+    const user = await this.userService.findByKeycloakId(keycloakUser.sub);
 
     if (!user) {
       throw new HttpException('Failed to create or find user', HttpStatus.INTERNAL_SERVER_ERROR);

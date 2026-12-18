@@ -1393,6 +1393,7 @@ export class LgpdService {
           if (this.isTimeoutError(error)) {
             throw new Error(
               `${backend.name} timed out after ${this.externalRequestTimeoutMs}ms while handling account-deletion.${action}`,
+              { cause: error },
             );
           }
           throw error;

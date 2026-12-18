@@ -143,7 +143,7 @@ export class DiscordIntegrationComponent implements OnInit, OnDestroy {
   }
 
   private handleOAuthError(errorType: string): void {
-    let errorMessage = 'Falha ao vincular conta do Discord. Tente novamente.';
+    let errorMessage: string;
 
     switch (errorType) {
       case 'not_authenticated':

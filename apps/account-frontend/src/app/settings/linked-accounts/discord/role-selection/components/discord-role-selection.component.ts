@@ -263,7 +263,7 @@ export class DiscordRoleSelectionComponent implements OnInit, OnDestroy {
       },
       error: (error: unknown) => {
         this.logger.error('Error loading user Discord roles', error, { operation: 'discord-role-selection' });
-        let errorMessage = 'Não foi possível carregar seus cargos atuais. Tente novamente.';
+        let errorMessage: string;
         let errorAction: RoleSelectionErrorAction = 'retry';
 
         if (error instanceof HttpErrorResponse && error.status === 400) {

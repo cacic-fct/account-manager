@@ -4,7 +4,11 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppController } from '../src/app.controller';
 import { AppService } from '../src/app.service';
+import { KeycloakService } from '../src/auth/services/keycloak.service';
+import { S3Service } from '../src/common/services/s3.service';
+import { PrismaService } from '../src/prisma/prisma.service';
 import { RedisService } from '../src/redis/redis.service';
+import { ExternalVerificationResilienceService } from '../src/university-validation/services/external-verification-resilience.service';
 import { configureAccountBackendTestApp } from './support/account-backend-test-app';
 
 describe('AppController (e2e)', () => {
@@ -15,12 +19,11 @@ describe('AppController (e2e)', () => {
       controllers: [AppController],
       providers: [
         AppService,
-        {
-          provide: RedisService,
-          useValue: {
-            get: jest.fn().mockResolvedValue(null),
-          },
-        },
+        { provide: RedisService, useValue: {} },
+        { provide: ExternalVerificationResilienceService, useValue: {} },
+        { provide: PrismaService, useValue: {} },
+        { provide: KeycloakService, useValue: {} },
+        { provide: S3Service, useValue: {} },
       ],
     }).compile();
 
@@ -30,7 +33,7 @@ describe('AppController (e2e)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it('/ (GET)', () => {

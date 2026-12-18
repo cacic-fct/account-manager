@@ -15,6 +15,7 @@
     },
     "test-cov": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^default", "{workspaceRoot}/jest.preset.js"],
       "outputs": ["{workspaceRoot}/coverage/libs/account-privacy"],
       "options": {
         "cwd": "libs/account-privacy",
