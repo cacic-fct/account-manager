@@ -8,7 +8,11 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/account-backend",
-        "command": "bun run jest --config jest.config.ts"
+        "command": "bun run jest --config jest.config.ts",
+        "env": {
+          "...": true,
+          "NODE_OPTIONS": "--experimental-vm-modules"
+        }
       }
     },
     "test-watch": {

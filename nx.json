@@ -1,11 +1,11 @@
 {
   "installation": {
-    "version": "23.2.1",
+    "version": "24.1.1",
     "plugins": {
-      "@nx/eslint": "23.2.1",
-      "@nx/jest": "23.2.1",
-      "@nx/storybook": "23.2.1",
-      "@nx/docker": "23.2.1"
+      "@nx/eslint": "24.1.1",
+      "@nx/jest": "24.1.1",
+      "@nx/storybook": "24.1.1",
+      "@nx/docker": "24.1.1"
     }
   },
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
@@ -52,5 +52,8 @@
       "inputs": ["default", "^default"]
     }
   },
-  "neverConnectToCloud": true
+  "neverConnectToCloud": true,
+  "affected": {
+    "legacy": true
+  }
 }
