@@ -38,13 +38,9 @@ createCookieBanner({
 console.log(hasAcceptedCookieBanner());
 ```
 
-## Building
-
-Run `bunx nx build cookie-banner` to build the library.
-
 ## Publishing
 
-This package has an independent release cycle. Updates under `libs/cookie-banner` trigger the package publishing workflow, so bump this package's own `version` before merging changes that should be published.
+This package has an independent release cycle. Bump this package's own `version` before merging changes intended for release.
 
 Run `bun run publish:cookie-banner` from the repository root when publishing
 manually. The CI workflow publishes this package to npm through Trusted

@@ -39,15 +39,6 @@ const userLookupRole = M2M_USER_ROLES.READ;
 const analyticsSetting = PRIVACY_SETTING_TYPES.ANALYTICS_TRACKING;
 ```
 
-## Building
-
-Run `bunx nx build m2m-contracts` to build the library.
-
-The built package also includes the canonical
-`proto/cacic/m2m/account_manager/v1.proto` gRPC contract. Runtime services should use
-that contract over an internal, scoped network and continue sending Keycloak
-service-account tokens in gRPC metadata.
-
 ## Publishing
 
 This package has an independent release cycle. Bump this package's own

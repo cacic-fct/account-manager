@@ -9,6 +9,14 @@ const completedProfileAttributes = (): Record<string, string[]> => ({
   'identity-document': ['12345678901'],
 });
 
+it('configures a valid onboarding threshold for the current user schema', () => {
+  expect(Number.isSafeInteger(schema.CURRENT_USER_SCHEMA_VERSION)).toBe(true);
+  expect(schema.CURRENT_USER_SCHEMA_VERSION).toBeGreaterThan(0);
+  expect(Number.isSafeInteger(schema.REQUIRED_ONBOARDING_SCHEMA_VERSION)).toBe(true);
+  expect(schema.REQUIRED_ONBOARDING_SCHEMA_VERSION).toBeGreaterThanOrEqual(0);
+  expect(schema.REQUIRED_ONBOARDING_SCHEMA_VERSION).toBeLessThanOrEqual(schema.CURRENT_USER_SCHEMA_VERSION);
+});
+
 describe('User schema onboarding policy', () => {
   beforeEach(() => jest.replaceProperty(schema, 'REQUIRED_ONBOARDING_SCHEMA_VERSION', 1));
   afterEach(() => jest.restoreAllMocks());

@@ -124,6 +124,7 @@
     "@types/passport-oauth2": "^1.8.0",
     "@types/supertest": "^6.0.3",
     "@vitest/coverage-v8": "^4.1.12",
+    "angular-eslint": "22.8.0",
     "eslint": "10.9.1",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",

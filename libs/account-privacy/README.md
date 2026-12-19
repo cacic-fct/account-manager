@@ -59,5 +59,5 @@ startCacicUmamiTrackingFromCurrentScript({
 
 ## Publishing
 
-This package has an independent release cycle. Updates under `libs/account-privacy` trigger the package publishing workflow, so bump this package's own `version` before merging changes that should be published.
+This package has an independent release cycle. Bump this package's own `version` before merging changes intended for release.
 The CI workflow publishes this package to npm through Trusted Publishing.

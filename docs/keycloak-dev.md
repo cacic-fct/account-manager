@@ -33,21 +33,7 @@ All users use the password `1`.
 | `professor@unesp.br`   | Verified Unesp professor with Event Manager access only.                 |
 | `externo@gmail.com`    | External user with incomplete onboarding and no app roles.               |
 
-## Static development clients
-
-| Client                               | Secret                                          |
-| ------------------------------------ | ----------------------------------------------- |
-| `cacic-account-manager`              | `cacic-account-manager-dev-secret`              |
-| `cacic-event-manager`                | `cacic-event-manager-dev-secret`                |
-| `cacic-account-manager-admin-client` | `cacic-account-manager-admin-client-dev-secret` |
-| `cacic-account-manager-m2m`          | `cacic-account-manager-m2m-dev-secret`          |
-| `cacic-event-manager-m2m`            | `cacic-event-manager-m2m-dev-secret`            |
-| `cacic-voto-m2m`                     | `cacic-voto-m2m-dev-secret`                     |
-
-The backends use these values as development fallbacks when the matching
-environment variables are not set. In production, set real secrets; the
-password-login endpoint and local password forms are disabled regardless of
-`KEYCLOAK_PASSWORD_LOGIN_ENABLED`.
+Development client credentials are in the [realm fixture](../docker/keycloak/cacic-sso-realm.json). Configure production secrets separately.
 
 To force Google login in a local production-like test, set:
 

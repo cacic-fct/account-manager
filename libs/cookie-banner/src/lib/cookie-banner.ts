@@ -52,6 +52,7 @@ export class CookieBanner {
   private acceptButton: HTMLButtonElement | null = null;
   private mounted = false;
   private accepting = false;
+  private lifecycleVersion = 0;
 
   constructor(options: CookieBannerOptions = {}) {
     this.options = {
@@ -76,16 +77,18 @@ export class CookieBanner {
       return;
     }
 
+    const lifecycleVersion = this.lifecycleVersion;
     const shouldShow = await this.resolveShouldShow();
 
-    if (!shouldShow) {
+    if (!shouldShow || lifecycleVersion !== this.lifecycleVersion) {
       return;
     }
 
-    this.render();
+    this.show();
   }
 
   destroy(): void {
+    this.lifecycleVersion += 1;
     this.root?.remove();
     this.root = null;
     this.acceptButton = null;

@@ -2,56 +2,7 @@
 
 The M2M gRPC service uses OAuth 2.0 client credentials with Keycloak service-account tokens. Callers authenticate with Keycloak, receive a JWT access token, and send it as `authorization: Bearer <token>` gRPC metadata.
 
-## Token Requirements
-
-Account Manager accepts an M2M token only when all of these are true:
-
-- The signature validates against Keycloak JWKS.
-- `iss` is `KEYCLOAK_URL/realms/KEYCLOAK_REALM`.
-- `aud` includes `KEYCLOAK_M2M_AUDIENCE`.
-- `azp` or `client_id` is listed in `KEYCLOAK_M2M_ALLOWED_CLIENTS`.
-- The token is a service-account token when `KEYCLOAK_M2M_REQUIRE_SERVICE_ACCOUNT` is not `false`.
-- Required endpoint roles are present under `resource_access[KEYCLOAK_M2M_AUDIENCE].roles`.
-
-Realm roles and roles under unrelated clients do not authorize Account Manager M2M endpoints.
-
-## Keycloak Setup Shape
-
-Use two Keycloak objects for the receiving API:
-
-- A client named like the receiver audience, for example `cacic-account-manager-audience`.
-- A client scope with an audience mapper that adds that client ID to access-token `aud`.
-
-For an Event Manager caller:
-
-1. Create or open client `cacic-account-manager-audience`.
-2. On its **Roles** tab, create:
-   - `privacy:read`
-   - `privacy:write`
-   - `users:read`
-   - `totp:validate`
-   - `totp:relay`
-3. Create or open confidential clients for each caller, for example `cacic-event-manager-m2m` and `cacic-voto-m2m`.
-4. Enable **Client authentication** and **Service accounts roles**.
-5. On each caller **Service account roles**, assign only the required roles from `cacic-account-manager-audience`.
-6. Create or open client scope `cacic-account-manager-audience`.
-7. Add an **Audience** mapper:
-   - Included Client Audience: `cacic-account-manager-audience`
-   - Add to access token: on
-8. Attach that client scope to each caller as a **Default** client scope.
-
-## Account Manager Environment
-
-```env
-KEYCLOAK_URL=https://sso.cacic.com.br
-KEYCLOAK_REALM=cacic-sso
-KEYCLOAK_M2M_AUDIENCE=cacic-account-manager-audience
-KEYCLOAK_M2M_ALLOWED_CLIENTS=cacic-event-manager-m2m,cacic-voto-m2m
-KEYCLOAK_M2M_REQUIRE_SERVICE_ACCOUNT=true
-JWT_CLOCK_SKEW_TOLERANCE=30
-```
-
-`KEYCLOAK_M2M_AUDIENCE` and `KEYCLOAK_M2M_ALLOWED_CLIENTS` are required.
+Configure service accounts and audience mappers using [Keycloak M2M Setup](M2M_KEYCLOAK_SETUP.md).
 
 ## Contracts Package
 
@@ -115,14 +66,6 @@ grpcurl \
   account-manager:50051 \
   cacic.m2m.account_manager.v1.AccountManagerM2M/LookupUsersByEnrollment
 ```
-
-## RPCs
-
-- `GetPrivacySettings` requires `privacy:read`.
-- `RecordCookieConsent` requires `privacy:write`.
-- `LookupUsersByEnrollment` and `LookupUsersByIdentifier` require `users:read`.
-- `ValidateTotp` requires `totp:validate`.
-- `EnsureTotpSeed` requires `totp:relay`.
 
 ## Common Failures
 

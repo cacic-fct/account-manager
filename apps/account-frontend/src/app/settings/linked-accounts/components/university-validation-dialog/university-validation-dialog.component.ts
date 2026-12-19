@@ -1,4 +1,4 @@
-import { Component, inject, signal, Inject, OnDestroy } from '@angular/core';
+import { Component, inject, signal, OnDestroy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -200,6 +200,7 @@ export class UniversityValidationDialogComponent implements OnDestroy {
   private snackBar = inject(MatSnackBar);
   private dialogRef = inject(MatDialogRef<UniversityValidationDialogComponent>);
   private logger = inject(LoggerService);
+  readonly data = inject<UniversityValidationDialogData>(MAT_DIALOG_DATA);
 
   loading = signal(false);
   validating = signal(false);
@@ -214,10 +215,10 @@ export class UniversityValidationDialogComponent implements OnDestroy {
   cooldownRemaining = signal(0);
   private cooldownInterval: ReturnType<typeof setInterval> | null = null;
 
-  constructor(@Inject(MAT_DIALOG_DATA) public data: UniversityValidationDialogData) {
+  constructor() {
     this.dialogRef.beforeClosed().subscribe(() => this.clearSessionBestEffort());
     // Validate that we have a PDF file
-    if (!data.pdfFile) {
+    if (!this.data.pdfFile) {
       this.errorMessage.set('Arquivo PDF não fornecido. Feche este diálogo e tente novamente com um arquivo válido.');
       return;
     }

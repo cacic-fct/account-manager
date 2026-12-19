@@ -258,6 +258,9 @@ jobs:
       - name: Verify published package artifacts
         run: bun run verify:packages
 
+      - name: Build frontend Storybook
+        run: bunx nx build-storybook account-frontend
+
   checks:
     name: Lint, test, and build
     runs-on: ubuntu-latest
@@ -527,6 +530,9 @@ jobs:
 
       - name: Build apps and libraries
         run: bunx nx run-many --target=build --projects=account-frontend,account-backend,m2m-contracts,account-privacy,cookie-banner,shared-types,shared-utils --parallel=3
+
+      - name: Build frontend Storybook
+        run: bunx nx build-storybook account-frontend
 
   untrusted-pr-checks:
     name: Untrusted PR checks

@@ -16,9 +16,7 @@ External backends call Account Manager with `Authorization: Bearer <access_token
 1. In Keycloak, create one confidential service-account client per external backend, for example `cacic-event-manager-m2m`.
 2. Create or reuse the Account Manager API/resource audience client, for example `cacic-account-manager-audience`.
 3. On `cacic-account-manager-audience`, create the client roles Account Manager endpoints require:
-   - `privacy:read`
-   - `privacy:write`
-   - `users:read`
+   Use the role constants in the [published M2M contracts](../../../../../libs/m2m-contracts/README.md).
 4. On the caller service account, assign only the needed roles from `cacic-account-manager-audience`.
 5. Add an audience mapper so caller access tokens include `cacic-account-manager-audience` in `aud`.
 6. Set Account Manager environment:
@@ -90,15 +88,4 @@ LGPD_DELETION_GRPC_BACKENDS=[
 
 The `audience` field is a target identifier for the token request/cache. The required production piece is that Keycloak mappers make the resulting token contain the receiver audience expected by that backend.
 
-## Token Expectations
-
-Account Manager validates:
-
-- Signature against Keycloak JWKS.
-- Issuer equals `KEYCLOAK_URL/realms/KEYCLOAK_REALM`.
-- Audience includes `KEYCLOAK_M2M_AUDIENCE`.
-- Token is a service-account token by default.
-- Client is listed in `KEYCLOAK_M2M_ALLOWED_CLIENTS`.
-- Endpoint roles declared with `@RequireRoles(...)` are present under `resource_access[KEYCLOAK_M2M_AUDIENCE].roles`.
-
-External services should apply the same checks for tokens received from Account Manager.
+See [M2M authentication](M2M_AUTHENTICATION.md) for caller examples and troubleshooting.

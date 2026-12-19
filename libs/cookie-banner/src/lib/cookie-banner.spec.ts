@@ -3,14 +3,24 @@ import { CookieBanner, createCookieBanner, hasAcceptedCookieBanner, saveAccepted
 describe('CookieBanner', () => {
   const cookieStore = new Map<string, string>();
   const localStorageStore = new Map<string, string>();
+  const mountedNodes = new Set<object>();
 
   beforeEach(() => {
     cookieStore.clear();
     localStorageStore.clear();
+    mountedNodes.clear();
 
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
       value: {
+        body: { appendChild: (node: object) => mountedNodes.add(node) },
+        createElement: () => ({
+          setAttribute: jest.fn(),
+          querySelector: () => null,
+          remove() {
+            mountedNodes.delete(this);
+          },
+        }),
         get cookie(): string {
           return Array.from(cookieStore.entries())
             .map(([name, value]) => `${name}=${value}`)
@@ -50,6 +60,52 @@ describe('CookieBanner', () => {
 
     banner.destroy();
   });
+
+  it.each([false, true])('mounts once with concurrent initialization and explicit show=%s', async (show) => {
+    const decision = Promise.withResolvers<boolean>();
+    const banner = createCookieBanner({ autoMount: false, shouldShow: () => decision.promise });
+    const pending = [banner.init(), banner.init()];
+    if (show) {
+      banner.show();
+      expect(mountedNodes.size).toBe(1);
+    }
+    decision.resolve(true);
+    await Promise.all(pending);
+    expect(mountedNodes.size).toBe(1);
+
+    banner.destroy();
+    expect(mountedNodes.size).toBe(0);
+  });
+
+  it.each(['hide', 'destroy'] as const)(
+    'invalidates pending visibility after %s and allows fresh initialization',
+    async (teardown) => {
+      const stale = Promise.withResolvers<boolean>();
+      const started = Promise.withResolvers<void>();
+      let firstDecision = true;
+      const banner = createCookieBanner({
+        autoMount: false,
+        shouldShow: () => {
+          if (!firstDecision) {
+            return true;
+          }
+          firstDecision = false;
+          started.resolve();
+          return stale.promise;
+        },
+      });
+      const pending = banner.init();
+      await started.promise;
+      banner[teardown]();
+      await banner.init();
+      expect(mountedNodes.size).toBe(1);
+      banner[teardown]();
+
+      stale.resolve(true);
+      await pending;
+      expect(mountedNodes.size).toBe(0);
+    },
+  );
 
   it('stores acceptance in a cookie and localStorage', () => {
     saveAcceptedCookieBanner();
