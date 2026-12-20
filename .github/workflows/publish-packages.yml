@@ -20,6 +20,7 @@ on:
     paths:
       - package.json
       - tools/verify-package-artifact.mjs
+      - tools/package-publish-status.mjs
       - libs/m2m-contracts/**
       - libs/account-privacy/**
       - libs/cookie-banner/**
@@ -104,7 +105,7 @@ jobs:
               cookie_banner=true
             fi
 
-            if grep -Eq '^(package\.json|tools/verify-package-artifact\.mjs)$' <<< "${changed_files}"; then
+            if grep -Eq '^(package\.json|tools/(verify-package-artifact|package-publish-status)\.mjs)$' <<< "${changed_files}"; then
               m2m_contracts=true
               account_privacy=true
               cookie_banner=true
@@ -146,25 +147,10 @@ jobs:
         working-directory: dist/libs/m2m-contracts
         shell: bash
         run: |
-          node - <<'NODE'
-          const fs = require('node:fs');
-
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-
-          if (!pkg.name || !pkg.name.startsWith('@cacic-fct/')) {
-            throw new Error(`Package name must be scoped for npm. Found: ${pkg.name}`);
-          }
-
-          if (pkg.publishConfig?.registry !== 'https://registry.npmjs.org') {
-            throw new Error(`Package must publish to npm. Found: ${pkg.publishConfig?.registry}`);
-          }
-
-          if (pkg.publishConfig?.access !== 'public') {
-            throw new Error(`Package must publish publicly. Found: ${pkg.publishConfig?.access}`);
-          }
-          NODE
-
-          npm publish --access public
+          status="$(node ../../../tools/package-publish-status.mjs)"
+          if [[ "${status}" == "unpublished" ]]; then
+            npm publish --access public
+          fi
 
       - name: Build account privacy
         if: steps.changes.outputs.account_privacy == 'true'
@@ -179,25 +165,10 @@ jobs:
         working-directory: dist/libs/account-privacy
         shell: bash
         run: |
-          node - <<'NODE'
-          const fs = require('node:fs');
-
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-
-          if (!pkg.name || !pkg.name.startsWith('@cacic-fct/')) {
-            throw new Error(`Package name must be scoped for npm. Found: ${pkg.name}`);
-          }
-
-          if (pkg.publishConfig?.registry !== 'https://registry.npmjs.org') {
-            throw new Error(`Package must publish to npm. Found: ${pkg.publishConfig?.registry}`);
-          }
-
-          if (pkg.publishConfig?.access !== 'public') {
-            throw new Error(`Package must publish publicly. Found: ${pkg.publishConfig?.access}`);
-          }
-          NODE
-
-          npm publish --access public
+          status="$(node ../../../tools/package-publish-status.mjs)"
+          if [[ "${status}" == "unpublished" ]]; then
+            npm publish --access public
+          fi
 
       - name: Build cookie banner
         if: steps.changes.outputs.cookie_banner == 'true'
@@ -212,22 +183,7 @@ jobs:
         working-directory: dist/libs/cookie-banner
         shell: bash
         run: |
-          node - <<'NODE'
-          const fs = require('node:fs');
-
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-
-          if (!pkg.name || !pkg.name.startsWith('@cacic-fct/')) {
-            throw new Error(`Package name must be scoped for npm. Found: ${pkg.name}`);
-          }
-
-          if (pkg.publishConfig?.registry !== 'https://registry.npmjs.org') {
-            throw new Error(`Package must publish to npm. Found: ${pkg.publishConfig?.registry}`);
-          }
-
-          if (pkg.publishConfig?.access !== 'public') {
-            throw new Error(`Package must publish publicly. Found: ${pkg.publishConfig?.access}`);
-          }
-          NODE
-
-          npm publish --access public
+          status="$(node ../../../tools/package-publish-status.mjs)"
+          if [[ "${status}" == "unpublished" ]]; then
+            npm publish --access public
+          fi

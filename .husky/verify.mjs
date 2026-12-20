@@ -119,6 +119,8 @@ try {
     join(sandbox, 'node_modules'),
     process.platform === 'win32' ? 'junction' : 'dir',
   );
+  // Git can traverse a junction on Windows, so mirror the repository's ignore rules.
+  copyFileSync(join(root, '.gitignore'), join(sandbox, '.gitignore'));
   for (const name of readdirSync(root)) {
     if (name.startsWith('.prettier')) copyFileSync(join(root, name), join(sandbox, name));
   }
